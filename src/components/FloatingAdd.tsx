@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useThemedStyles, type Theme } from '../theme';
 
-/** Round ＋ floating bottom-right above the tab bar; opens the Habit / Anchor / Activity chooser. */
+/** Round ＋ floating bottom-right; opens the Item / Activity / Tempted? menu. */
 export function FloatingAdd({ onPress }: { onPress(): void }) {
   const s = useThemedStyles(makeStyles);
   return (
@@ -14,7 +14,7 @@ export function FloatingAdd({ onPress }: { onPress(): void }) {
       }}
       style={({ pressed }) => [s.fab, pressed && { transform: [{ scale: 0.94 }] }]}
       accessibilityRole="button"
-      accessibilityLabel="Add a habit, anchor or activity"
+      accessibilityLabel="Add an item or activity, or open Tempted?"
     >
       <Text style={s.plus}>＋</Text>
     </Pressable>

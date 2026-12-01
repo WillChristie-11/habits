@@ -25,11 +25,14 @@ npx expo lint
 
 ## Layout
 
-- `src/app/` – Expo Router routes: `(tabs)/index` = Today, `(tabs)/schedule` = Schedule, `settings` = modal
-- `src/types.ts` – habit / anchor + record model (`meta` JSON fields reserved for future features)
-- `src/db/db.ts` – SQLite schema, versioned with `PRAGMA user_version` (v2 adds anchors and times)
-- `src/lib/schedule.ts` – pure logic: day states, weekly %, due/overdue, "never miss twice",
-  timeline layout and Now/Next focus
-- `src/theme.ts` – every colour lives here (Forest, Midnight + shared status colours)
+- `src/app/` – Expo Router routes: `index` = Today, `edit`, `settings` and `tempted` = modals
+- `src/types.ts` – the item / activity / cut-back model (old columns kept, unused)
+- `src/db/schema.ts` – SQLite schema and upgrades, versioned with `PRAGMA user_version`
+  (v19 = the redesign; `src/db/migrate.ts` moves habits and priorities to items)
+- `src/db/db.ts` – the only code that touches SQLite
+- `src/lib/items.ts` – what shows on Today
+- `src/theme.ts` – every colour lives here (Forest light, Midnight dark, following the phone)
 - `src/store.tsx` – app state (React context over SQLite)
 - `src/screens`, `src/components` – UI
+
+The `pre-redesign` tag marks the last commit before the redesign.

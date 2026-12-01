@@ -7,8 +7,7 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import type { Habit, Occurrence } from '../types';
 import { FEELINGS } from '../types';
 import { useStore } from '../store';
-import { isCutBack } from '../lib/schedule';
-import { afterFeelingSummary, recentNotes } from '../lib/insights';
+import { afterFeelingSummary, isCutBack, recentNotes } from '../lib/cutback';
 import { cancelFollowUp, scheduleFollowUp } from '../lib/notifications';
 import { useEndTime } from '../components/useEndTime';
 import { useTheme, useThemedStyles, type Theme } from '../theme';
@@ -59,11 +58,7 @@ export function TemptedScreen() {
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-        {items.length === 0 && (
-          <Text style={s.empty}>
-            Nothing here yet. To add something you want to do less of: ＋ → Habit → Type: Cut back.
-          </Text>
-        )}
+        {items.length === 0 && <Text style={s.empty}>Nothing here yet: add something you want to do less of.</Text>}
         {shown.map((h) => (
           <CutBackCard
             key={h.id}
@@ -77,6 +72,13 @@ export function TemptedScreen() {
             <Text style={s.unlockText}>🔒 Unlock private items</Text>
           </Pressable>
         )}
+        <Pressable
+          onPress={() => router.push({ pathname: '/edit', params: { kind: 'cut_back' } })}
+          style={s.unlock}
+          accessibilityRole="button"
+        >
+          <Text style={s.addText}>＋ Add something to cut back</Text>
+        </Pressable>
       </ScrollView>
     </View>
   );
@@ -146,7 +148,13 @@ function CutBackCard({
 
   return (
     <View style={s.card}>
-      <Text style={s.name}>{habit.name}</Text>
+      {/* Tap the name to rename it, lock it or delete it. */}
+      <Pressable
+        onPress={() => router.push({ pathname: '/edit', params: { kind: 'cut_back', id: String(habit.id) } })}
+        accessibilityRole="button"
+      >
+        <Text style={s.name}>{habit.name}</Text>
+      </Pressable>
       {summary && <Text style={s.summary}>{summary}</Text>}
       {notes.map((n, i) => (
         <Text key={i} style={s.note}>
@@ -299,4 +307,5 @@ const makeStyles = (t: Theme) =>
       backgroundColor: t.surface,
     },
     unlockText: { fontSize: 15, fontWeight: '600', color: t.text },
+    addText: { fontSize: 15, fontWeight: '600', color: t.accent },
   });

@@ -1,143 +1,54 @@
-import { useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { useEffect, useRef } from 'react';
 import { router } from 'expo-router';
 import { useStore } from '../store';
-import { buildPlan } from '../lib/plan';
-import { REASON_REPLY, type Frame } from '../lib/nudges';
+import { isCutBack } from '../lib/cutback';
 import {
+  cancelRetiredNotifications,
   initNotifications,
   listenForResponses,
-  notifyNow,
   requestPermission,
-  syncNotifications,
-  type ItemResponse,
+  type Response,
 } from '../lib/notifications';
 
-const SYNC_DEBOUNCE_MS = 400;
-
 /**
- * Keeps scheduled notifications in step with the data (today + tomorrow only, so we stay
- * under iOS's 64-pending cap), and applies Done / Later / Skip from notification buttons.
- * Re-plans on app open, on any check-off or edit, and on settings changes.
+ * Notifications since the redesign: only Tempted?'s follow-ups ("How do you feel now?", answered
+ * 1–5 or with a note right from the notification) and its Wait 10 min alert. On start it also
+ * clears anything the old planner left scheduled (reminders, nudges, check-ins).
  */
 export function NotificationBridge() {
   const store = useStore();
-  const { habits, records, idx, ctx, settings, dayCloses, notToday, goals, months } = store;
-  const [foregroundTick, setForegroundTick] = useState(0);
-
-  // Latest store for the response listener, which is registered once.
   const storeRef = useRef(store);
   useEffect(() => {
     storeRef.current = store;
   });
 
-  // Response handling (registered once).
   useEffect(() => {
     initNotifications();
+    cancelRetiredNotifications();
     const handled = new Set<string>(storeRef.current.settings.handledResponses);
-    const apply = async (r: ItemResponse) => {
+    const apply = async (r: Response) => {
       if (handled.has(r.key)) return;
       handled.add(r.key);
       const s = storeRef.current;
       await s.updateSettings({ handledResponses: [...handled].slice(-40) });
-      // Focus / Meditate end: open the running timer (Focus buttons: Break · Keep going · Done).
-      if ((r.type === 'timer' || r.type === 'timer-quiet') && (r.timerKey === 'focus' || r.timerKey === 'meditate')) {
-        router.push({ pathname: `/${r.timerKey}`, params: r.focusAction ? { action: r.focusAction } : {} });
-        return;
-      }
-      // Cut-back follow-up: 1–5 and a note straight from the notification; a tap opens Tempted?.
       if (r.type === 'follow' && r.occurrenceId != null) {
         if (r.action === 'feel') await s.rateOccurrence(r.occurrenceId, { feeling: r.feeling });
         else if (r.action === 'note') await s.rateOccurrence(r.occurrenceId, { note: r.text });
         else router.push({ pathname: '/tempted', params: { occ: String(r.occurrenceId) } });
         return;
       }
-      // Activities catch-up: a button logs that activity for the day; a tap opens Today.
-      if (r.type === 'catchup') {
-        const h = r.logId != null ? s.habits.find((x) => x.id === r.logId) : undefined;
-        if (h && r.date) await s.logActivity(h, r.date);
-        return;
-      }
-      // Close the day?: Close (or a tap) opens the sheet; Not tonight does nothing.
-      if (r.type === 'close') {
-        if (r.action !== 'skip') router.push({ pathname: '/close', params: r.date ? { date: r.date } : {} });
-        return;
-      }
-      // Any tap or button on a nudge means it landed.
-      if (r.id.startsWith('nudge-')) await s.markNudge(r.id, r.action);
-      if (r.habitId == null || !r.date) return;
-      const habit = s.habits.find((h) => h.id === r.habitId);
-      if (!habit) return;
-      // Name it's reason buttons: save the Not today reason, then a short reply that fits it.
-      if (r.action === 'reason' && r.reason && r.reason in REASON_REPLY) {
-        await s.passToday(habit, r.date, r.reason);
-        const reply = REASON_REPLY[r.reason as keyof typeof REASON_REPLY];
-        await notifyNow(`reason-${r.habitId}-${r.date}`, reply.title, reply.body);
-        return;
-      }
-      if (r.action === 'done') await s.mark(r.habitId, 'done', r.date);
-      else if (r.action === 'skip') await s.mark(r.habitId, 'skipped', r.date);
-      else if (r.action === 'later') await s.snooze(r.habitId, r.date);
-      else if (r.action === 'start') {
-        // Focus 25: opens "How heavy does this feel?" (avoid habits), which starts the round.
-        router.push({ pathname: '/weigh', params: { habitId: String(r.habitId), date: r.date } });
-      }
+      if (r.type === 'timer') router.push('/tempted'); // Wait 10 min is up
     };
     return listenForResponses((r) => {
       apply(r);
     });
   }, []);
 
-  // Re-plan when the app comes back to the foreground.
+  // Follow-ups need permission; ask once there's something to follow up on.
+  const hasCutBacks = store.habits.some(isCutBack);
   useEffect(() => {
-    // Remember when the app is opened (to the half hour): Not landing offers those times.
-    const opened = () => {
-      const d = new Date();
-      const hm = `${String(d.getHours()).padStart(2, '0')}:${d.getMinutes() < 30 ? '00' : '30'}`;
-      const s = storeRef.current;
-      s.updateSettings({ appOpens: [...s.settings.appOpens, hm].slice(-40) });
-    };
-    opened();
-    const sub = AppState.addEventListener('change', (st) => {
-      if (st !== 'active') return;
-      setForegroundTick((t) => t + 1);
-      opened();
-    });
-    return () => sub.remove();
-  }, []);
-
-  // Ask for permission once there's something to remind about.
-  const wantsReminders =
-    habits.length > 0 &&
-    (settings.reminders.morningEnabled || settings.reminders.eveningEnabled || habits.some((h) => h.reminder));
-  useEffect(() => {
-    if (wantsReminders) requestPermission();
-  }, [wantsReminders]);
-
-  // Debounced re-plan + reschedule.
-  useEffect(() => {
-    const t = setTimeout(() => {
-      // The nudge log is read through the ref: writing it must not start another re-plan.
-      const s = storeRef.current;
-      const plan = buildPlan({ ...s, reminders: settings.reminders }, new Date());
-      syncNotifications(plan);
-      s.syncNudgeLog(
-        plan
-          .filter((p) => p.data.type === 'nudge')
-          .map((p) => ({
-            id: p.id,
-            habitId: p.data.habitId as number,
-            date: p.data.date,
-            at: p.at,
-            frame: p.data.frame as Frame,
-            title: p.title,
-            body: p.body,
-            category: p.category ?? '',
-          })),
-      );
-    }, SYNC_DEBOUNCE_MS);
-    return () => clearTimeout(t);
-  }, [habits, records, idx, ctx, settings.reminders, dayCloses, notToday, goals, months, foregroundTick]);
+    if (hasCutBacks) requestPermission();
+  }, [hasCutBacks]);
 
   return null;
 }

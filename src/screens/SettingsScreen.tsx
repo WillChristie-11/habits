@@ -1,19 +1,16 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { exportBackup, pickBackup, restoreBackup } from '../lib/backup';
 import { router } from 'expo-router';
+import { exportBackup, pickBackup, restoreBackup } from '../lib/backup';
 import { useStore } from '../store';
-import { Button, Help, Label, Segmented, Toggle } from '../components/ui';
-import { MessageList } from '../components/MessageList';
-import { useThemedStyles, type AppearanceMode, type Theme } from '../theme';
+import { Button, Help } from '../components/ui';
+import type { MigrationReport } from '../db/migrate';
+import { useThemedStyles, type Theme } from '../theme';
 
 export function SettingsScreen() {
   const s = useThemedStyles(makeStyles);
-  const { settings, updateSettings, updateReminders, reloadAll } = useStore();
+  const { settings, reloadAll } = useStore();
   const [busy, setBusy] = useState<'export' | 'import' | null>(null);
-  const a = settings.appearance;
-  const r = settings.reminders;
-  const setAppearance = (patch: Partial<typeof a>) => updateSettings({ appearance: { ...a, ...patch } });
 
   return (
     <View style={s.screen}>
@@ -24,65 +21,12 @@ export function SettingsScreen() {
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={s.content}>
-        <Text style={s.group}>Appearance</Text>
-        <Label>Mode</Label>
-        <Segmented<AppearanceMode>
-          value={a.mode}
-          onChange={(mode) => setAppearance({ mode })}
-          options={[
-            { value: 'system', label: 'Match iPhone' },
-            { value: 'light', label: 'Light' },
-            { value: 'dark', label: 'Dark' },
-          ]}
-        />
-        <View style={{ marginTop: 8 }}>
-          <Help>
-            {a.mode === 'system'
-              ? 'Follows the iPhone: Forest when it’s light, Midnight when it’s dark.'
-              : a.mode === 'light'
-                ? 'Always Forest (light).'
-                : 'Always Midnight (dark).'}
-          </Help>
-        </View>
-
-        <Text style={[s.group, { marginTop: 32 }]}>Goals</Text>
-        <Pressable
-          onPress={() => router.push('/goals')}
-          style={({ pressed }) => [s.permBox, pressed && { opacity: 0.7 }]}
-          accessibilityRole="button"
-        >
-          <Text style={s.timeLabel}>Goals ›</Text>
-          <Help>One to three long-term goals, with the habits and activities that move them.</Help>
-        </Pressable>
-
-        <Text style={[s.group, { marginTop: 32 }]}>Reminders</Text>
-        <Pressable
-          onPress={() => router.push('/reminders')}
-          style={({ pressed }) => [s.permBox, pressed && { opacity: 0.7 }]}
-          accessibilityRole="button"
-        >
-          <Text style={s.timeLabel}>Reminders ›</Text>
-          <Help>Every reminder in one place: turn them on or off, change times, see what’s coming up.</Help>
-        </Pressable>
-
-        <Text style={[s.group, { marginTop: 32 }]}>Motivational messages</Text>
+        <Text style={s.group}>Backup</Text>
         <View style={{ marginTop: 8, marginBottom: 10 }}>
           <Help>
-            General lines for any habit. Notifications rotate through these and each habit’s own why and messages, one a
-            day.
-          </Help>
-        </View>
-        <MessageList
-          value={r.messages}
-          onChange={(messages) => updateReminders({ messages })}
-          placeholder="e.g. Small steps still count"
-        />
-
-        <Text style={[s.group, { marginTop: 32 }]}>Backup</Text>
-        <View style={{ marginTop: 8, marginBottom: 10 }}>
-          <Help>
-            Everything lives only on this phone. Export saves one JSON file (habits, check-offs, journal, settings)
-            wherever you choose; restoring replaces everything with that file.
+            Everything lives only on this phone. Export saves one JSON file with all of it, including the data the app
+            no longer shows (journal, anchors, goals and the rest). Restoring replaces everything with that file; an
+            older backup is moved to items the same way the update did.
           </Help>
         </View>
         <View style={{ gap: 10 }}>
@@ -109,10 +53,10 @@ export function SettingsScreen() {
               try {
                 const picked = await pickBackup();
                 if (!picked) return;
-                const { habits, records, pages } = picked.counts;
+                const { habits, records, occurrences } = picked.counts;
                 Alert.alert(
                   'Replace everything?',
-                  `${picked.name}\n${habits} habits and anchors, ${records} check-offs, ${pages} journal pages.\n\nThis replaces all data on this phone.`,
+                  `${picked.name}\n${habits} items and activities, ${records} check-offs and logs, ${occurrences} cut-back logs.\n\nThis replaces all data on this phone.`,
                   [
                     { text: 'Cancel', style: 'cancel' },
                     {
@@ -140,43 +84,52 @@ export function SettingsScreen() {
           />
         </View>
 
-        <Text style={[s.group, { marginTop: 32 }]}>Opening screen</Text>
-        <View style={{ marginTop: 10 }}>
-          <Toggle
-            label="Now page"
-            note="Shown on the first open of each day. Any time: tap the ring on Today, or pull Today down. Tap or swipe up to close."
-            value={settings.nowPage}
-            onChange={(v) => updateSettings({ nowPage: v })}
-          />
-        </View>
+        {settings.migration && <MigrationSummary report={settings.migration} />}
 
-        <Text style={[s.group, { marginTop: 32 }]}>Check-off</Text>
-        <View style={{ marginTop: 10 }}>
-          <Toggle
-            label="Auto-hide feeling score"
-            note="The 1–5 “how do you feel” card closes after about 7 seconds if you don’t tap."
-            value={settings.feelingAutoDismiss}
-            onChange={(v) => updateSettings({ feelingAutoDismiss: v })}
-          />
-        </View>
-
-        <Text style={[s.group, { marginTop: 32 }]}>Timers</Text>
-        <View style={{ marginTop: 10, gap: 10 }}>
-          <Toggle
-            label="Keep screen on during Focus"
-            note="Also on the Focus screen itself."
-            value={settings.timerPrefs.keepAwake}
-            onChange={(v) => updateSettings({ timerPrefs: { ...settings.timerPrefs, keepAwake: v } })}
-          />
-          <Toggle
-            label="Halfway haptic in Meditate"
-            note="One light tap at the halfway point. Start and end always have one."
-            value={settings.timerPrefs.meditateHalfway}
-            onChange={(v) => updateSettings({ timerPrefs: { ...settings.timerPrefs, meditateHalfway: v } })}
-          />
+        <Text style={[s.group, { marginTop: 32 }]}>Appearance</Text>
+        <View style={{ marginTop: 8 }}>
+          <Help>Follows your phone: light when it’s light, dark when it’s dark.</Help>
         </View>
       </ScrollView>
     </View>
+  );
+}
+
+/** What the redesign moved, in numbers, so it can be checked against what was there before. */
+function MigrationSummary({ report: r }: { report: MigrationReport }) {
+  const s = useThemedStyles(makeStyles);
+  const habits = r.items.daily + r.items.specificDays + r.items.weeklyToDaily + r.items.everyNToDaily;
+  const kept = Object.entries(r.kept).filter(([, n]) => n > 0);
+  const lines = [
+    `${habits} habits became items: ${r.items.daily} every day, ${r.items.specificDays} on some days` +
+      (r.items.weeklyToDaily + r.items.everyNToDaily
+        ? `, ${r.items.weeklyToDaily + r.items.everyNToDaily} weekly or every-N-days now every day`
+        : ''),
+    `${r.items.tough} tough (were avoid habits), ${r.items.leftOff} with a “left off” line from their ladder`,
+    `${r.itemRecords} check-offs on them kept`,
+    `${r.once} priorities became one-off items (${r.onceDone} done)`,
+    `${r.activities} activities, ${r.activityLogs} logs kept; ${r.activitiesToTimes} switched to times, ${r.amountsDropped} amounts dropped`,
+    `${r.cutBack} cut-back items and ${r.cutBackLogs} logs, unchanged`,
+  ];
+  return (
+    <>
+      <Text style={[s.group, { marginTop: 32 }]}>Your data</Text>
+      <View style={s.box}>
+        <Text style={s.boxTitle}>
+          Moved on {new Date(r.at).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}
+        </Text>
+        {lines.map((l) => (
+          <Text key={l} style={s.boxLine}>
+            · {l}
+          </Text>
+        ))}
+        {kept.length > 0 && (
+          <Text style={[s.boxLine, { marginTop: 6 }]}>
+            Kept but not shown: {kept.map(([t, n]) => `${n} ${t.replace(/_/g, ' ')}`).join(', ')}.
+          </Text>
+        )}
+      </View>
+    </>
   );
 }
 
@@ -195,15 +148,7 @@ const makeStyles = (t: Theme) =>
     barBtn: { fontSize: 16, color: t.accent, fontWeight: '600' },
     content: { padding: 16, paddingBottom: 80 },
     group: { fontSize: 17, fontWeight: '600', color: t.text },
-    permBox: { backgroundColor: t.surface, borderRadius: 12, padding: 12, marginTop: 10 },
-    timeRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      backgroundColor: t.surface,
-      borderRadius: 10,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-    },
-    timeLabel: { fontSize: 16, color: t.text },
+    box: { backgroundColor: t.surface, borderRadius: 12, padding: 12, marginTop: 10, gap: 3 },
+    boxTitle: { fontSize: 15, fontWeight: '600', color: t.text, marginBottom: 4 },
+    boxLine: { fontSize: 14, color: t.textMuted, lineHeight: 19 },
   });
