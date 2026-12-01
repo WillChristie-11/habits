@@ -66,9 +66,9 @@ async function v18Database() {
       habit_kind: 'want',
       frequency: '{"type":"specific_days","days":[1,3,5]}',
     }),
-    french: habit({
+    piano: habit({
       kind: 'habit',
-      name: 'French',
+      name: 'Piano',
       habit_kind: 'want',
       frequency: '{"type":"weekly_count","count":3}',
     }),
@@ -84,13 +84,13 @@ async function v18Database() {
       habit_kind: 'avoid',
       why: 'Finish the novel draft',
       // An empty step is skipped by the app, so index 1 is "Write one scene".
-      ladder: '["Open the draft", "", "Write one scene", "Write"]',
+      ladder: '["Open the draft", "", "Write one scene", "Edit chapter 1"]',
       ladder_index: 1,
     }),
-    taxes: habit({ kind: 'habit', name: 'Taxes', habit_kind: 'avoid', ladder: '["One"]', ladder_index: 1 }),
+    paperwork: habit({ kind: 'habit', name: 'Paperwork', habit_kind: 'avoid', ladder: '["One"]', ladder_index: 1 }),
     snack: habit({ kind: 'habit', name: 'Snacking', habit_kind: 'cut_back', locked: 1 }),
     run: habit({ kind: 'activity', name: 'Run', unit: 'mi', target_max: 3 }),
-    guitar: habit({ kind: 'activity', name: 'Guitar', unit: 'min' }),
+    sketching: habit({ kind: 'activity', name: 'Sketching', unit: 'min' }),
     bike: habit({ kind: 'activity', name: 'Bike', unit: null }),
   };
   record(ids.wake, '2026-11-18', 'done', '{"wokeAt":"2026-11-18T06:55:00Z"}');
@@ -100,10 +100,10 @@ async function v18Database() {
   record(ids.jobs, '2026-11-18', 'done', '{"session":{"minutes":25},"dreadBefore":4,"feltScore":2}');
   record(ids.run, '2026-11-17', 'done', '{"type":"run","amount":3.1,"unit":"mi"}');
   record(ids.run, '2026-11-19', 'done', '{"type":"run","amount":null,"unit":"mi"}');
-  record(ids.guitar, '2026-11-19', 'done', '{"type":"guitar","amount":30,"unit":"min"}');
+  record(ids.sketching, '2026-11-19', 'done', '{"type":"sketching","amount":30,"unit":"min"}');
   record(ids.bike, '2026-11-19', 'done', '{"type":"bike","amount":null,"unit":null}');
   raw.prepare('INSERT INTO occurrences (habit_id, at, feeling) VALUES (?, ?, 2)').run(ids.snack, NOW);
-  raw.prepare("INSERT INTO priorities (text, created_on, done_on) VALUES ('Call the bank', '2026-11-18', NULL)").run();
+  raw.prepare("INSERT INTO priorities (text, created_on, done_on) VALUES ('Book a haircut', '2026-11-18', NULL)").run();
   raw
     .prepare("INSERT INTO priorities (text, created_on, done_on) VALUES ('Book dentist', '2026-11-17', '2026-11-19')")
     .run();
@@ -127,7 +127,7 @@ test('v18 → v19 moves habits, priorities and activities and keeps everything e
 
   // Habits → items
   assert.deepEqual(
-    [ids.read, ids.lift, ids.french, ids.plants].map((id) => [row(raw, id).kind, row(raw, id).repeat]),
+    [ids.read, ids.lift, ids.piano, ids.plants].map((id) => [row(raw, id).kind, row(raw, id).repeat]),
     [
       ['item', 'daily'],
       ['item', 'days'],
@@ -136,14 +136,14 @@ test('v18 → v19 moves habits, priorities and activities and keeps everything e
     ],
   );
   assert.equal(row(raw, ids.lift).frequency, '{"type":"specific_days","days":[1,3,5]}');
-  assert.equal(row(raw, ids.french).frequency, '{"type":"weekly_count","count":3}'); // kept on record
+  assert.equal(row(raw, ids.piano).frequency, '{"type":"weekly_count","count":3}'); // kept on record
   assert.equal(row(raw, ids.read).why, 'Calm');
 
   // Avoid → tough, why kept, left off = the current ladder step
   assert.equal(row(raw, ids.jobs).tough, 1);
   assert.equal(row(raw, ids.jobs).why, 'Finish the novel draft');
   assert.equal(row(raw, ids.jobs).left_off, 'Write one scene');
-  assert.equal(row(raw, ids.taxes).left_off, null); // ladder finished: no line
+  assert.equal(row(raw, ids.paperwork).left_off, null); // ladder finished: no line
   assert.equal(row(raw, ids.read).tough, 0);
 
   // Cut-back and anchors untouched
@@ -156,7 +156,7 @@ test('v18 → v19 moves habits, priorities and activities and keeps everything e
   assert.deepEqual(
     once.map((o) => [o.kind, o.name]),
     [
-      ['item', 'Call the bank'],
+      ['item', 'Book a haircut'],
       ['item', 'Book dentist'],
     ],
   );
@@ -171,13 +171,13 @@ test('v18 → v19 moves habits, priorities and activities and keeps everything e
   // Activities: miles / none → times without the amount; minutes keep theirs
   assert.equal(row(raw, ids.run).unit, 'times');
   assert.equal(row(raw, ids.bike).unit, 'times');
-  assert.equal(row(raw, ids.guitar).unit, 'min');
+  assert.equal(row(raw, ids.sketching).unit, 'min');
   const meta = (id: number, date: string) =>
     JSON.parse(
       (raw.prepare('SELECT meta FROM records WHERE habit_id = ? AND date = ?').get(id, date) as { meta: string }).meta,
     );
   assert.deepEqual(meta(ids.run, '2026-11-17'), { type: 'run', unit: 'times' });
-  assert.deepEqual(meta(ids.guitar, '2026-11-19'), { type: 'guitar', amount: 30, unit: 'min' });
+  assert.deepEqual(meta(ids.sketching, '2026-11-19'), { type: 'sketching', amount: 30, unit: 'min' });
 
   // Nothing lost: every old record is still there, plus one for the done priority
   const after = raw.prepare('SELECT COUNT(*) AS n FROM records').get() as { n: number };

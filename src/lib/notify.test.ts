@@ -61,15 +61,15 @@ const FORBIDDEN = /time to|missed|streak|%|don't forget|!/i;
 
 test('a full day: morning, midday, tough, timed, evening, catch-up — worded as offers with reasons', () => {
   const jobs = item({ name: 'Garden plan', tough: true, why: 'Tomatoes by August', left_off: 'seed order' });
-  const french = item({ name: 'French', why: 'Read the 5th book in French' });
-  const call = item({ name: 'Call the bank', repeat: 'once', scheduled_time: '15:00' });
+  const piano = item({ name: 'Piano', why: 'Play one song all the way through' });
+  const call = item({ name: 'Book a haircut', repeat: 'once', scheduled_time: '15:00' });
   const gym = activity({ name: 'Gym', target_max: 3 });
-  const list = on(plan([jobs, french, call, gym], { starredToday: new Set([french.id]) }), TODAY);
+  const list = on(plan([jobs, piano, call, gym], { starredToday: new Set([piano.id]) }), TODAY);
   // 6 candidates for a 5 budget: midday is the first to go.
   assert.deepEqual(types(list), ['morning', 'timed', 'tough', 'evening', 'catchup']);
   const morning = list[0];
   assert.equal(morning.title, 'Today: 3 things.');
-  assert.match(morning.body, /^Starred: French — “Read the 5th book in French”\.$/);
+  assert.match(morning.body, /^Starred: Piano — “Play one song all the way through”\.$/);
   const tough = list.find((n) => n.type === 'tough')!;
   assert.match(
     tough.body,
@@ -132,14 +132,14 @@ test('nothing open: no morning, no evening; done and rolled items are not open',
 });
 
 test('no reason, no invented one: midday and tough need a why or a left-off line', () => {
-  const bare = item({ name: 'Taxes', tough: true });
+  const bare = item({ name: 'Paperwork', tough: true });
   const list = on(plan([bare], { starredToday: new Set([bare.id]) }), TODAY);
   assert.deepEqual(types(list), ['morning', 'evening']);
   assert.equal(list[0].body, 'Open the list?');
 });
 
 test('wording rotates: the same item is not worded the same way two days running', () => {
-  const h = item({ name: 'French', why: 'Read the 5th book in French', tough: true, left_off: 'chapter 3' });
+  const h = item({ name: 'Piano', why: 'Play one song all the way through', tough: true, left_off: 'chapter 3' });
   const days = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'];
   const words = days.map((d) => offer(h, d)!.body);
   for (let i = 1; i < words.length; i++) assert.notEqual(words[i], words[i - 1]);
@@ -147,7 +147,7 @@ test('wording rotates: the same item is not worded the same way two days running
 });
 
 test('learning: 5 ignored in a row → every other day; acting on one brings it back to daily', () => {
-  const h = item({ name: 'French', why: 'Read' });
+  const h = item({ name: 'Piano', why: 'Read' });
   const row = (date: string, opened = false): NotifLogRow => ({
     id: `n-midday-${date}`,
     type: 'midday',
@@ -198,11 +198,11 @@ test('catch-up: only activities under their weekly goal, not logged today, up to
 
 test('shortcuts: one line per item with a why, then each activity', async () => {
   const { shortcutLines } = await import('./notify');
-  const french = item({ name: 'French', why: 'So I can read the 5th book in French', order: 1 });
+  const piano = item({ name: 'Piano', why: 'So I can play one song all the way through', order: 1 });
   const laundry = item({ name: 'Laundry', order: 0 });
   const gym = activity({ name: 'Gym' });
-  assert.deepEqual(shortcutLines([gym, laundry, french]), [
-    'French? So I can read the 5th book in French',
+  assert.deepEqual(shortcutLines([gym, laundry, piano]), [
+    'Piano? So I can play one song all the way through',
     'Gym instead?',
   ]);
 });

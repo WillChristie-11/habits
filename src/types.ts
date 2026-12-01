@@ -1,7 +1,7 @@
 /**
  * Every row of the habits table is one of:
  * - "item": something to do, repeating daily, on some days, or once (v19: habits and priorities)
- * - "activity": something you just log when it happens (Run, Guitar), in times or minutes
+ * - "activity": something you just log when it happens (Run, Sketching), in times or minutes
  * - "habit": since v19 only cut-back habits, which live on the Tempted? screen
  * - "anchor": no longer shown (kept in the database, unused)
  */

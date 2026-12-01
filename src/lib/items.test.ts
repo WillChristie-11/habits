@@ -105,13 +105,7 @@ test('today: starred tiles, soon items float up, done list and counts', () => {
     { ...done(run, TUE), timestamp: TUE + 'T07:00:00Z', meta: { amount: null } },
   ];
   const nowMin = 14 * 60 + 20;
-  const l = todayLayout(
-    [jobs, laundry, library, late, walk, run],
-    indexDone(records),
-    new Set([jobs.id]),
-    TUE,
-    nowMin,
-  );
+  const l = todayLayout([jobs, laundry, library, late, walk, run], indexDone(records), new Set([jobs.id]), TUE, nowMin);
   assert.deepEqual(
     l.starred.map((h) => h.name),
     ['Garden plan'],
@@ -130,15 +124,15 @@ test('today: starred tiles, soon items float up, done list and counts', () => {
 });
 
 test('weeks: dots and totals per activity, starred done, which weeks show', () => {
-  const french = {
-    ...item({ name: 'French', unit: 'min' as const, created_at: '2026-11-01T08:00:00Z' }),
+  const piano = {
+    ...item({ name: 'Piano', unit: 'min' as const, created_at: '2026-11-01T08:00:00Z' }),
     kind: 'activity' as const,
   };
   const later = { ...item({ name: 'Run', created_at: '2026-12-01T08:00:00Z' }), kind: 'activity' as const };
   const star = item({ name: 'Garden plan' });
   const recs = [
-    { ...done(french, '2026-11-24'), meta: { amount: 30 } },
-    { ...done(french, '2026-11-26'), meta: { amount: 40 } },
+    { ...done(piano, '2026-11-24'), meta: { amount: 30 } },
+    { ...done(piano, '2026-11-26'), meta: { amount: 40 } },
     done(star, '2026-11-24'),
   ];
   const stars = [
@@ -146,17 +140,17 @@ test('weeks: dots and totals per activity, starred done, which weeks show', () =
     { habit_id: star.id, date: '2026-11-25' },
   ];
   const idx = indexDone(recs);
-  const w = weekSummary([french, later, star], idx, stars, '2026-11-23', TUE);
+  const w = weekSummary([piano, later, star], idx, stars, '2026-11-23', TUE);
   assert.deepEqual(
     w.rows.map((r) => r.habit.name),
-    ['French'],
+    ['Piano'],
   ); // Run didn't exist yet
   assert.deepEqual(w.rows[0].days, [false, true, false, true, false, false, false]);
   assert.equal(w.rows[0].minutes, 70);
   assert.deepEqual(w.starred, { done: 1, total: 2 });
   assert.equal(w.rows[0].total, '2× · 1 h 10');
   assert.deepEqual(weekStarts(TUE, 3), ['2026-11-30', '2026-11-23', '2026-11-16']);
-  assert.equal(firstWeek([french, later, star], recs, stars), '2026-10-26'); // created Nov 1, a Sunday
+  assert.equal(firstWeek([piano, later, star], recs, stars), '2026-10-26'); // created Nov 1, a Sunday
 });
 
 test('tints: chosen, then by name, then the first free one; goals in times or minutes', () => {
@@ -174,8 +168,8 @@ test('tints: chosen, then by name, then the first free one; goals in times or mi
   assert.equal(activityTint(swim, list), 'teal');
   assert.equal(nextTint([gym, run, swim]), 'lavender');
   const goalTimes = act('Gym', { target_max: 4 });
-  const goalMin = act('French', { target_max: 120, meta: { goalIn: 'min' } });
-  const oldGoal = act('Guitar', { unit: 'min', target_max: 3 }); // from before: a count
+  const goalMin = act('Piano', { target_max: 120, meta: { goalIn: 'min' } });
+  const oldGoal = act('Sketching', { unit: 'min', target_max: 3 }); // from before: a count
   assert.equal(rowTotal(goalTimes, 3, 0), '3/4');
   assert.equal(rowTotal(goalMin, 3, 70), '70/120 min');
   assert.equal(rowTotal(oldGoal, 2, 50), '2/3');

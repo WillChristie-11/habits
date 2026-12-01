@@ -351,8 +351,8 @@ function planDay(input: PlanInput, date: string): PlannedNotif[] {
 // --- Shortcuts helper -----------------------------------------------------------------------------
 
 /**
- * "Copy my whys for Shortcuts": one line per item with a why ("French? So I can read the 5th book
- * in French"), then one per activity ("Gym instead?"). An iOS Shortcuts automation picks one at
+ * "Copy my whys for Shortcuts": one line per item with a why ("Piano? So I can play one song all
+ * the way through"), then one per activity ("Gym instead?"). An iOS Shortcuts automation picks one at
  * random when a chosen app opens.
  */
 export function shortcutLines(habits: Habit[]): string[] {

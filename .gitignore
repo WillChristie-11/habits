@@ -39,3 +39,8 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Personal data: backups exported from the app (Settings → Backup) never go in the repo
+*.backup.json
+habits-backup-*.json
+exports/
