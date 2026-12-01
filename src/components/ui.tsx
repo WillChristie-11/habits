@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Pressable, StyleSheet, Switch, View, type TextInputProps } from 'react-native';
+import { Text, TextInput } from './Text';
 import { status, useTheme, useThemedStyles, type Theme } from '../theme';
 
 export function Segmented<T extends string>({

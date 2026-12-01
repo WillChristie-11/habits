@@ -11,7 +11,7 @@ export interface SqlDb {
   withTransactionAsync(fn: () => Promise<void>): Promise<void>;
 }
 
-export const SCHEMA_VERSION = 19;
+export const SCHEMA_VERSION = 20;
 
 /**
  * Bring the database from `version` up to `target` (default: the current schema). Returns what
@@ -301,6 +301,17 @@ export async function upgrade(db: SqlDb, version: number, target = SCHEMA_VERSIO
       const r = await migrateToItems(db, version);
       if (version >= 1) report = r;
     });
+  }
+  if (version < 20 && target >= 20) {
+    // v20: stars. An item is starred for one day (a row per item per day), so stars reset at
+    // midnight and the Weeks sheet can still count starred items done in past weeks.
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS stars (
+        habit_id INTEGER NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
+        date TEXT NOT NULL,
+        PRIMARY KEY (habit_id, date)
+      );
+    `);
   }
   if (version < target) await db.execAsync(`PRAGMA user_version = ${target}`);
   return report;

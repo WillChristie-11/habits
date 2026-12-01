@@ -22,6 +22,7 @@ export const BACKUP_TABLES = [
   'week_outcomes',
   'goals',
   'goal_steps',
+  'stars',
 ] as const;
 
 export interface Backup {

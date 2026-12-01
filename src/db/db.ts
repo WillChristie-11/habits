@@ -348,3 +348,34 @@ export async function deleteOccurrence(id: number): Promise<void> {
   const db = await getDb();
   await db.runAsync('DELETE FROM occurrences WHERE id = ?', id);
 }
+
+// --- Stars (one row per item per day) -------------------------------------------------------
+
+export interface Star {
+  habit_id: number;
+  date: string;
+}
+
+export async function loadStars(): Promise<Star[]> {
+  const db = await getDb();
+  return db.getAllAsync<Star>('SELECT habit_id, date FROM stars ORDER BY date');
+}
+
+export async function setStar(habitId: number, date: string, on: boolean): Promise<void> {
+  const db = await getDb();
+  if (on) await db.runAsync('INSERT OR IGNORE INTO stars (habit_id, date) VALUES (?, ?)', habitId, date);
+  else await db.runAsync('DELETE FROM stars WHERE habit_id = ? AND date = ?', habitId, date);
+}
+
+/** Persist a new order for the given ids (index = sort_order). */
+export async function reorderHabits(ids: number[]): Promise<void> {
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    for (let i = 0; i < ids.length; i++) await db.runAsync('UPDATE habits SET sort_order = ? WHERE id = ?', i, ids[i]);
+  });
+}
+
+export async function setLeftOff(habitId: number, text: string | null): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('UPDATE habits SET left_off = ? WHERE id = ?', text, habitId);
+}

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Text';
 import { router } from 'expo-router';
 import { exportBackup, pickBackup, restoreBackup } from '../lib/backup';
 import { useStore } from '../store';

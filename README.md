@@ -25,13 +25,16 @@ npx expo lint
 
 ## Layout
 
-- `src/app/` – Expo Router routes: `index` = Today, `edit`, `settings` and `tempted` = modals
+- `src/app/` – Expo Router routes: `index` = Today (one screen, no tabs); `edit`, `weeks`, `settings`
+  and `tempted` = modals
 - `src/types.ts` – the item / activity / cut-back model (old columns kept, unused)
 - `src/db/schema.ts` – SQLite schema and upgrades, versioned with `PRAGMA user_version`
-  (v19 = the redesign; `src/db/migrate.ts` moves habits and priorities to items)
+  (v19 = the redesign; `src/db/migrate.ts` moves habits and priorities to items; v20 = stars, one row
+  per item per day)
 - `src/db/db.ts` – the only code that touches SQLite
-- `src/lib/items.ts` – what shows on Today
-- `src/theme.ts` – every colour lives here (Forest light, Midnight dark, following the phone)
+- `src/lib/items.ts` – what shows on Today (starred tiles, the list, Done) and in Weeks
+- `src/theme.ts` – every colour and the Instrument Sans faces (light / dark follow the phone);
+  use `Text` / `TextInput` from `src/components/Text` so the font applies
 - `src/store.tsx` – app state (React context over SQLite)
 - `src/screens`, `src/components` – UI
 

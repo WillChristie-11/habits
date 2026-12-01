@@ -2,7 +2,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { DayRecord, Habit } from '../types';
-import { blankInput, daysLabel, indexDone, itemsFor, showsOn, toInput } from './items';
+import {
+  blankInput,
+  daysLabel,
+  doneSummary,
+  indexDone,
+  itemsFor,
+  showsOn,
+  timeState,
+  todayLayout,
+  toInput,
+  totalLabel,
+  weekSummary,
+  weeksToShow,
+} from './items';
 
 let nextId = 1;
 const item = (extra: Partial<Habit> = {}): Habit => ({
@@ -49,7 +62,7 @@ test('once items show until done, then only on the day they were done', () => {
   assert.equal(showsOn(skippedOnly, idx, WED), true); // a skip isn't done
 });
 
-test('the list: repeating items first, then one-offs; non-items never', () => {
+test('the list keeps the saved order; non-items never show', () => {
   const a = item({ name: 'A', order: 2 });
   const b = item({ name: 'B', order: 1 });
   const o = item({ name: 'Once', repeat: 'once', order: 0 });
@@ -58,8 +71,87 @@ test('the list: repeating items first, then one-offs; non-items never', () => {
   const anchor = { ...item({ name: 'Wake up' }), kind: 'anchor' as const };
   assert.deepEqual(
     itemsFor([a, b, o, act, cut, anchor], indexDone([]), TUE).map((h) => h.name),
-    ['B', 'A', 'Once'],
+    ['Once', 'B', 'A'],
   );
+});
+
+test('time lines: soon within the hour, past due, later', () => {
+  const at = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3));
+  assert.equal(timeState('15:00', at('14:20'))?.kind, 'soon');
+  assert.match(timeState('15:00', at('14:20'))!.label, /in 40 min$/);
+  assert.equal(timeState('14:00', at('14:20'))?.kind, 'past');
+  assert.match(timeState('14:00', at('14:20'))!.label, /20 min ago$/);
+  assert.match(timeState('12:00', at('14:20'))!.label, /2 h 20 min ago$/);
+  assert.equal(timeState('21:30', at('14:20'))?.kind, 'later');
+  assert.equal(timeState(null, 0), null);
+  assert.equal(totalLabel(45), '45 min');
+  assert.equal(totalLabel(120), '2 h');
+  assert.equal(totalLabel(90), '1 h 30');
+});
+
+test('today: starred tiles, soon items float up, done list and counts', () => {
+  const jobs = item({ name: 'Garden plan', tough: true, order: 0 });
+  const laundry = item({ name: 'Laundry', order: 1 });
+  const library = item({ name: 'Return library books', repeat: 'once', scheduled_time: '15:00', order: 5 });
+  const late = item({ name: 'Plan tomorrow', scheduled_time: '21:30', order: 2 });
+  const walk = item({ name: 'Walk', order: 3 });
+  const run = { ...item({ name: 'Run', unit: 'times' as const }), kind: 'activity' as const };
+  const records = [
+    { ...done(walk, TUE), timestamp: TUE + 'T08:00:00Z' },
+    { ...done(run, TUE), timestamp: TUE + 'T07:00:00Z', meta: { amount: null } },
+  ];
+  const nowMin = 14 * 60 + 20;
+  const l = todayLayout(
+    [jobs, laundry, library, late, walk, run],
+    indexDone(records),
+    new Set([jobs.id]),
+    TUE,
+    nowMin,
+  );
+  assert.deepEqual(
+    l.starred.map((h) => h.name),
+    ['Garden plan'],
+  );
+  assert.deepEqual(
+    l.list.map((h) => h.name),
+    ['Return library books', 'Laundry', 'Plan tomorrow'],
+  );
+  assert.deepEqual(
+    l.done.map((d) => d.habit.name),
+    ['Run', 'Walk'],
+  );
+  assert.equal(l.doneCount, 1); // items only
+  assert.equal(l.total, 5);
+  assert.equal(doneSummary(l.done, 1), 'Run +1');
+});
+
+test('weeks: dots and totals per activity, starred done, which weeks show', () => {
+  const french = {
+    ...item({ name: 'French', unit: 'min' as const, created_at: '2026-11-01T08:00:00Z' }),
+    kind: 'activity' as const,
+  };
+  const later = { ...item({ name: 'Run', created_at: '2026-12-01T08:00:00Z' }), kind: 'activity' as const };
+  const star = item({ name: 'Garden plan' });
+  const recs = [
+    { ...done(french, '2026-11-24'), meta: { amount: 30 } },
+    { ...done(french, '2026-11-26'), meta: { amount: 40 } },
+    done(star, '2026-11-24'),
+  ];
+  const stars = [
+    { habit_id: star.id, date: '2026-11-24' },
+    { habit_id: star.id, date: '2026-11-25' },
+  ];
+  const idx = indexDone(recs);
+  const w = weekSummary([french, later, star], idx, stars, '2026-11-23', TUE);
+  assert.deepEqual(
+    w.rows.map((r) => r.habit.name),
+    ['French'],
+  ); // Run didn't exist yet
+  assert.deepEqual(w.rows[0].days, [false, true, false, true, false, false, false]);
+  assert.equal(w.rows[0].minutes, 70);
+  assert.deepEqual(w.starred, { done: 1, total: 2 });
+  // This week and last always; Nov 16 has nothing, Nov 2 had nothing either.
+  assert.deepEqual(weeksToShow([french, later, star], idx, stars, TUE, 6), ['2026-11-30', '2026-11-23']);
 });
 
 test('editing carries every kept column through unchanged', () => {

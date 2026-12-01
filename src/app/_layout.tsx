@@ -4,6 +4,13 @@ import { Stack } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
+import {
+  useFonts,
+  InstrumentSans_400Regular,
+  InstrumentSans_500Medium,
+  InstrumentSans_600SemiBold,
+  InstrumentSans_700Bold,
+} from '@expo-google-fonts/instrument-sans';
 import { StoreProvider, useStore } from '../store';
 import { useTheme } from '../theme';
 import { NotificationBridge } from '../components/NotificationBridge';
@@ -14,15 +21,23 @@ export const unstable_settings = { anchor: 'index' };
 function ThemedStack() {
   const { ready } = useStore();
   const t = useTheme();
+  // Every text face the app uses (see fonts in theme.ts). Until they load, show the spinner.
+  const [fontsLoaded, fontError] = useFonts({
+    InstrumentSans_400Regular,
+    InstrumentSans_500Medium,
+    InstrumentSans_600SemiBold,
+    InstrumentSans_700Bold,
+  });
 
   useEffect(() => {
-    SystemUI.setBackgroundColorAsync(t.background).catch(() => {});
-  }, [t.background]);
+    SystemUI.setBackgroundColorAsync(t.bg).catch(() => {});
+  }, [t.bg]);
 
-  if (!ready) {
+  // A font that fails to load falls back to the system font rather than blocking the app.
+  if (!ready || (!fontsLoaded && !fontError)) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: t.background }}>
-        <ActivityIndicator color={t.accent} />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: t.bg }}>
+        <ActivityIndicator color={t.sage} />
       </View>
     );
   }
@@ -30,11 +45,12 @@ function ThemedStack() {
     <>
       <StatusBar style={t.dark ? 'light' : 'dark'} />
       <NotificationBridge />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.background } }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="edit" options={{ presentation: 'modal' }} />
         <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
         <Stack.Screen name="tempted" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="weeks" options={{ presentation: 'modal' }} />
       </Stack>
     </>
   );

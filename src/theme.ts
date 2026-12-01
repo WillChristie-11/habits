@@ -1,85 +1,159 @@
-// The only place colours are defined. Components get them through useTheme()/useThemedStyles().
+// The only place colours and fonts are defined. Components get them through useTheme() /
+// useThemedStyles(). Light and dark follow the phone.
 import { useMemo } from 'react';
 import { useColorScheme } from 'react-native';
 
-export interface Theme {
-  id: ThemeId;
-  name: string;
-  dark: boolean;
-  background: string;
-  surface: string;
-  text: string;
-  textMuted: string;
-  /** done dots, check circle, progress ring */
-  accent: string;
-  /** missed / not-yet-done dots, empty ring track */
-  dotEmpty: string;
-  border: string;
-  /** text/icons drawn on top of `accent` */
-  onAccent: string;
-  /** subtle tint (translucent) for highlights drawn over a surface */
-  accentSoft: string;
-  /** opaque highlighted row fill (rows must be opaque so swipe actions never show through) */
-  rowHighlight: string;
-  /** pressed / secondary control fill */
-  muted: string;
-  shadow: string;
-  /** dimmed backdrop behind dialogs */
-  scrim: string;
+/** A tinted tile: background, text, and the stronger tone for its labels and check ring. */
+export interface Tint {
+  bg: string;
+  ink: string;
+  strong: string;
 }
 
-/** Status colours: identical in every theme, and never reused for anything else. */
+export interface Theme {
+  id: 'light' | 'dark';
+  dark: boolean;
+  bg: string;
+  card: string;
+  text: string;
+  /** secondary text */
+  muted: string;
+  /** hairlines between rows */
+  line: string;
+  /** an unchecked circle */
+  ring: string;
+  /** tough items */
+  sand: Tint;
+  /** other starred items */
+  lavender: Tint;
+  /** done, "soon" */
+  sage: string;
+  /** row tint while an item is due within the hour */
+  soonTint: string;
+  /** past due, the ＋ button, Delete */
+  clay: string;
+  star: string;
+  /** text on sage / clay */
+  onColor: string;
+  /** pressed / secondary control fill */
+  fill: string;
+  scrim: string;
+  shadow: string;
+  /** Activity chips and dots, in turn: chip background, chip text, dot. */
+  activity: { bg: string; ink: string; dot: string }[];
+
+  // Older names still used by Settings, Tempted? and the form controls.
+  background: string;
+  surface: string;
+  textMuted: string;
+  border: string;
+  accent: string;
+  onAccent: string;
+  accentSoft: string;
+}
+
+const light = {
+  id: 'light',
+  dark: false,
+  bg: '#F4F2EE',
+  card: '#FFFFFF',
+  text: '#1C1B19',
+  muted: '#7D776D',
+  line: '#E7E3DC',
+  ring: '#C9C3B8',
+  sand: { bg: '#F3E3CC', ink: '#3B2509', strong: '#8A5414' },
+  lavender: { bg: '#E2E0F0', ink: '#221E45', strong: '#4A4580' },
+  sage: '#5E7A55',
+  soonTint: '#EEF3EA',
+  clay: '#B5583F',
+  star: '#C98A2E',
+  onColor: '#FFFFFF',
+  fill: '#EAE6DF',
+  scrim: 'rgba(0,0,0,0.30)',
+  shadow: '#000000',
+  activity: [
+    { bg: '#E3EBDD', ink: '#3E5537', dot: '#5E7A55' },
+    { bg: '#E2E0F0', ink: '#3D3873', dot: '#6C64B8' },
+    { bg: '#F3DDD3', ink: '#7E3420', dot: '#B5583F' },
+    { bg: '#DFE6EC', ink: '#34495B', dot: '#5B7085' },
+    { bg: '#F3E3CC', ink: '#6B420F', dot: '#C98A2E' },
+    { bg: '#DCEAE7', ink: '#2C5650', dot: '#4E8C83' },
+  ],
+} as const;
+
+const dark = {
+  id: 'dark',
+  dark: true,
+  bg: '#141311',
+  card: '#211F1C',
+  text: '#F2EFE9',
+  muted: '#A39C90',
+  line: '#33302B',
+  ring: '#5A554D',
+  sand: { bg: '#3A2E1E', ink: '#F6E3C6', strong: '#E8B97A' },
+  lavender: { bg: '#2A2840', ink: '#E7E4FB', strong: '#B7B1EE' },
+  sage: '#8FAE84',
+  soonTint: '#232A20',
+  clay: '#C9715A',
+  star: '#E0A84E',
+  onColor: '#141311',
+  fill: '#2C2925',
+  scrim: 'rgba(0,0,0,0.55)',
+  shadow: '#000000',
+  activity: [
+    { bg: '#263321', ink: '#B9D3AE', dot: '#8FAE84' },
+    { bg: '#2A2840', ink: '#CFCAF6', dot: '#ADA6EE' },
+    { bg: '#3A2620', ink: '#F0B8A3', dot: '#E08C70' },
+    { bg: '#222B33', ink: '#B7C8D8', dot: '#93A9BD' },
+    { bg: '#3A2E1E', ink: '#F0CE96', dot: '#E0A84E' },
+    { bg: '#1F302D', ink: '#A9D6CF', dot: '#75B5AB' },
+  ],
+} as const;
+
+function withAliases(p: typeof light | typeof dark): Theme {
+  return {
+    ...p,
+    sand: { ...p.sand },
+    lavender: { ...p.lavender },
+    activity: p.activity.map((a) => ({ ...a })),
+    background: p.bg,
+    surface: p.card,
+    textMuted: p.muted,
+    border: p.line,
+    accent: p.sage,
+    onAccent: p.onColor,
+    accentSoft: p.soonTint,
+  };
+}
+
+export const themes = { light: withAliases(light), dark: withAliases(dark) };
+
+/** Shared by both themes. */
 export const status = {
-  deadline: '#D9534F', // red – destructive (delete)
-  deadlineSoft: 'rgba(217,83,79,0.14)',
-  /** text on a solid status colour */
+  deadline: '#B5583F', // clay – destructive (delete)
+  deadlineSoft: 'rgba(181,88,63,0.14)',
   onStatus: '#FFFFFF',
 } as const;
 
-export const themes = {
-  forest: {
-    id: 'forest',
-    name: 'Forest',
-    dark: false,
-    background: '#F6F5F1',
-    surface: '#FFFFFF',
-    text: '#1F2A24',
-    textMuted: '#5C6B62',
-    accent: '#2F6B4F',
-    dotEmpty: '#B9C4BC',
-    border: '#E3E1D9',
-    onAccent: '#FFFFFF',
-    accentSoft: 'rgba(47,107,79,0.10)',
-    rowHighlight: '#EAF0ED',
-    muted: '#ECEBE5',
-    shadow: '#000000',
-    scrim: 'rgba(0,0,0,0.30)',
-  },
-  midnight: {
-    id: 'midnight',
-    name: 'Midnight',
-    dark: true,
-    background: '#12151B',
-    surface: '#1C2029',
-    text: '#E8EAED',
-    textMuted: '#9AA3B2',
-    accent: '#7AA2F7',
-    dotEmpty: '#3A4250',
-    border: '#2A303B',
-    onAccent: '#12151B',
-    accentSoft: 'rgba(122,162,247,0.14)',
-    rowHighlight: '#293246',
-    muted: '#262B36',
-    shadow: '#000000',
-    scrim: 'rgba(0,0,0,0.55)',
-  },
-} satisfies Record<string, Omit<Theme, 'id'> & { id: string }>;
+/** Instrument Sans, loaded in the root layout. Text picks the face from its fontWeight. */
+export const fonts = {
+  regular: 'InstrumentSans_400Regular',
+  medium: 'InstrumentSans_500Medium',
+  semibold: 'InstrumentSans_600SemiBold',
+  bold: 'InstrumentSans_700Bold',
+} as const;
 
-export type ThemeId = keyof typeof themes;
+export function fontForWeight(weight: string | number | undefined): string {
+  const w = Number(weight === 'bold' ? 700 : weight === 'normal' || weight == null ? 400 : weight);
+  if (w >= 700) return fonts.bold;
+  if (w >= 600) return fonts.semibold;
+  if (w >= 500) return fonts.medium;
+  return fonts.regular;
+}
 
-/** Forest when the phone is light, Midnight when it's dark. */
+/** Light when the phone is light, dark when it's dark. */
 export function useTheme(): Theme {
-  return (useColorScheme() === 'dark' ? themes.midnight : themes.forest) as Theme;
+  return useColorScheme() === 'dark' ? themes.dark : themes.light;
 }
 
 /** `const s = useThemedStyles(makeStyles)` where makeStyles = (t: Theme) => StyleSheet.create({...}); memoised per theme. */
@@ -88,5 +162,3 @@ export function useThemedStyles<T>(factory: (t: Theme) => T): T {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => factory(t), [t.id]);
 }
-
-export const radius = 12;

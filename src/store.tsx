@@ -3,7 +3,7 @@ import { AppState } from 'react-native';
 import * as db from './db/db';
 import type { MigrationReport } from './db/migrate';
 import { todayKey } from './lib/dates';
-import { indexDone, type DoneIndex } from './lib/items';
+import { indexDone, type DoneIndex, type Star } from './lib/items';
 import type { DayRecord, Habit, HabitInput, Occurrence } from './types';
 
 export interface Settings {
@@ -25,8 +25,19 @@ interface Store {
   done: DoneIndex;
   /** Today's date key; rolls over at midnight. */
   today: string;
+  /** Every star (one per item per day), for the Weeks sheet. */
+  stars: Star[];
+  /** Ids starred today. */
+  starredToday: Set<number>;
+  /** Star or unstar an item for today. */
+  setStar(id: number, on: boolean): Promise<void>;
+  /** Save a new list order (ids in order). */
+  reorder(ids: number[]): Promise<void>;
+  /** A tough item's "Left off at…" line. */
+  setLeftOff(h: Habit, text: string | null): Promise<void>;
   settings: Settings;
-  addHabit(input: HabitInput): Promise<void>;
+  /** Returns the new id. */
+  addHabit(input: HabitInput): Promise<number>;
   editHabit(id: number, input: HabitInput): Promise<void>;
   removeHabit(id: number): Promise<void>;
   /** Check an item off today, or take the check back. */
@@ -61,11 +72,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [habits, setHabits] = useState<Habit[]>([]);
   const [records, setRecords] = useState<DayRecord[]>([]);
   const [occurrences, setOccurrences] = useState<Occurrence[]>([]);
+  const [stars, setStars] = useState<Star[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [now, setNow] = useState(() => new Date());
 
   const reload = useCallback(async () => {
-    const [h, r, o] = await Promise.all([db.loadHabits(), db.loadRecords(), db.loadOccurrences()]);
+    const [h, r, o, st] = await Promise.all([db.loadHabits(), db.loadRecords(), db.loadOccurrences(), db.loadStars()]);
+    setStars(st);
     setHabits(h);
     setRecords(r);
     setOccurrences(o);
@@ -103,6 +116,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const today = todayKey(now);
   const done = useMemo(() => indexDone(records), [records]);
+  const starredToday = useMemo(
+    () => new Set(stars.filter((x) => x.date === today).map((x) => x.habit_id)),
+    [stars, today],
+  );
 
   const store = useMemo<Store>(
     () => ({
@@ -111,12 +128,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       records,
       done,
       today,
+      stars,
+      starredToday,
       settings,
       now,
       occurrences,
-      async addHabit(input) {
-        await db.createHabit(input);
+      async setStar(id, on) {
+        // Optimistic, so a swipe feels instant.
+        setStars((cur) =>
+          on
+            ? [...cur.filter((x) => !(x.habit_id === id && x.date === today)), { habit_id: id, date: today }]
+            : cur.filter((x) => !(x.habit_id === id && x.date === today)),
+        );
+        await db.setStar(id, today, on);
+      },
+      async reorder(ids) {
+        setHabits((prev) => prev.map((h) => (ids.includes(h.id) ? { ...h, order: ids.indexOf(h.id) } : h)));
+        await db.reorderHabits(ids);
         await reload();
+      },
+      async setLeftOff(h, text) {
+        await db.setLeftOff(h.id, text?.trim() || null);
+        await reload();
+      },
+      async addHabit(input) {
+        const id = await db.createHabit(input);
+        await reload();
+        return id;
       },
       async editHabit(id, input) {
         await db.updateHabit(id, input);
@@ -173,7 +211,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await reload();
       },
     }),
-    [ready, habits, records, done, today, settings, now, occurrences, reload, loadSettingsFromDb],
+    [ready, habits, records, done, today, stars, starredToday, settings, now, occurrences, reload, loadSettingsFromDb],
   );
 
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;

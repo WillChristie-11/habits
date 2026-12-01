@@ -37,7 +37,8 @@
           "faceIDPermission": "Lets you lock cut-back habits behind Face ID."
         }
       ],
-      "expo-video"
+      "expo-video",
+      "expo-font"
     ],
     "scheme": "habits",
     "extra": {

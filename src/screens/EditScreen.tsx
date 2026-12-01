@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { Text } from '../components/Text';
 import { useStore } from '../store';
-import { blankInput, REPEAT_LABEL, toInput } from '../lib/items';
+import { blankInput, toInput } from '../lib/items';
 import { Button, Chip, Input, Label, Segmented, Toggle } from '../components/ui';
+import { TimeField } from '../components/TimeField';
 import type { ActivityUnit, HabitInput, Repeat } from '../types';
 import { useThemedStyles, type Theme } from '../theme';
 
@@ -20,13 +22,22 @@ const DAYS: { d: number; label: string }[] = [
   { d: 0, label: 'Sun' },
 ];
 
-/** Add or edit an item, an activity, or a cut-back item (Tempted?). */
+const REPEATS: { value: Repeat; label: string }[] = [
+  { value: 'once', label: 'Once' },
+  { value: 'daily', label: 'Daily' },
+  { value: 'days', label: 'Some days' },
+];
+
+/**
+ * The add sheet (from ＋: Item or Activity) and the edit sheet (tap a row, tile or chip).
+ * Cut-back items from Tempted? use it too.
+ */
 export function EditScreen() {
   const s = useThemedStyles(makeStyles);
   const params = useLocalSearchParams<{ kind?: string; id?: string }>();
-  const { habits, addHabit, editHabit, removeHabit } = useStore();
+  const { habits, addHabit, editHabit, removeHabit, starredToday, setStar } = useStore();
   const existing = params.id ? habits.find((h) => h.id === Number(params.id)) : undefined;
-  const kind: Kind = existing
+  const initialKind: Kind = existing
     ? existing.kind === 'activity'
       ? 'activity'
       : existing.kind === 'item'
@@ -35,12 +46,24 @@ export function EditScreen() {
     : params.kind === 'activity' || params.kind === 'cut_back'
       ? params.kind
       : 'item';
-  const [f, setF] = useState<HabitInput>(() => (existing ? toInput(existing) : blankInput(kind)));
+  const [kind, setKind] = useState<Kind>(initialKind);
+  const [f, setF] = useState<HabitInput>(() => (existing ? toInput(existing) : blankInput(initialKind)));
+  const [starToday, setStarToday] = useState(existing ? starredToday.has(existing.id) : false);
   const set = (patch: Partial<HabitInput>) => setF((cur) => ({ ...cur, ...patch }));
   const days = f.frequency.days ?? [];
 
-  const title =
-    (existing ? 'Edit ' : 'New ') + (kind === 'item' ? 'item' : kind === 'activity' ? 'activity' : 'cut-back item');
+  const switchKind = (k: Kind) => {
+    setKind(k);
+    setF((cur) => ({ ...blankInput(k), name: cur.name }));
+  };
+
+  const title = existing
+    ? kind === 'cut_back'
+      ? 'Edit cut-back item'
+      : `Edit ${kind}`
+    : kind === 'cut_back'
+      ? 'New cut-back item'
+      : 'New';
   const canSave = f.name.trim().length > 0 && !(f.repeat === 'days' && days.length === 0);
 
   const save = async () => {
@@ -51,8 +74,11 @@ export function EditScreen() {
       why: f.why?.trim() || null,
       left_off: f.left_off?.trim() || null,
     };
+    let id = existing?.id;
     if (existing) await editHabit(existing.id, input);
-    else await addHabit(input);
+    else id = await addHabit(input);
+    if (kind === 'item' && id != null && starToday !== (existing ? starredToday.has(existing.id) : false))
+      await setStar(id, starToday);
     router.back();
   };
 
@@ -93,23 +119,34 @@ export function EditScreen() {
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-        <Label>Name</Label>
+        {!existing && kind !== 'cut_back' && (
+          <Segmented<'item' | 'activity'>
+            value={kind}
+            onChange={switchKind}
+            options={[
+              { value: 'item', label: 'Item' },
+              { value: 'activity', label: 'Activity' },
+            ]}
+          />
+        )}
+
+        <Label>{kind === 'item' ? 'What' : 'Name'}</Label>
         <Input
           value={f.name}
           onChangeText={(name) => set({ name })}
-          placeholder={kind === 'activity' ? 'e.g. Run' : kind === 'cut_back' ? 'e.g. Snacking' : 'e.g. Read'}
+          placeholder={kind === 'activity' ? 'e.g. Run' : kind === 'cut_back' ? 'e.g. Snacking' : 'e.g. Laundry'}
           autoFocus={!existing}
           returnKeyType="done"
         />
 
         {kind === 'item' && (
           <>
-            <Label>Repeat</Label>
-            <Segmented<Repeat>
-              value={f.repeat ?? 'daily'}
-              onChange={setRepeat}
-              options={(['daily', 'days', 'once'] as const).map((value) => ({ value, label: REPEAT_LABEL[value] }))}
-            />
+            <Label>Why</Label>
+            <Input value={f.why ?? ''} onChangeText={(why) => set({ why })} placeholder="Optional, in your words" />
+
+            <View style={{ marginTop: 22 }}>
+              <Segmented<Repeat> value={f.repeat ?? 'daily'} onChange={setRepeat} options={REPEATS} />
+            </View>
             {f.repeat === 'days' && (
               <View style={s.days}>
                 {DAYS.map(({ d, label }) => (
@@ -118,17 +155,25 @@ export function EditScreen() {
               </View>
             )}
 
-            <View style={{ marginTop: 22 }}>
+            <View style={s.toggles}>
+              <Toggle label="Tough" value={f.tough} onChange={(tough) => set({ tough })} />
+              <Toggle label="Star today" value={starToday} onChange={setStarToday} />
               <Toggle
-                label="Tough"
-                note="Something hard to start."
-                value={f.tough}
-                onChange={(tough) => set({ tough })}
+                label="Time"
+                value={f.scheduled_time != null}
+                onChange={(on) => set({ scheduled_time: on ? (f.scheduled_time ?? '09:00') : null })}
               />
+              {f.scheduled_time != null && (
+                <View style={s.timeRow}>
+                  <TimeField value={f.scheduled_time} onChange={(scheduled_time) => set({ scheduled_time })} />
+                </View>
+              )}
             </View>
-            {f.tough && (
+
+            {/* Only when editing: where you stopped on a tough one. */}
+            {existing && f.tough && (
               <>
-                <Label>Left off</Label>
+                <Label>Left off at…</Label>
                 <Input
                   value={f.left_off ?? ''}
                   onChangeText={(left_off) => set({ left_off })}
@@ -136,9 +181,6 @@ export function EditScreen() {
                 />
               </>
             )}
-
-            <Label>Why</Label>
-            <Input value={f.why ?? ''} onChangeText={(why) => set({ why })} placeholder="Optional" multiline />
           </>
         )}
 
@@ -162,6 +204,19 @@ export function EditScreen() {
           </View>
         )}
 
+        {!existing && kind !== 'cut_back' && (
+          <Pressable
+            onPress={() => {
+              router.back();
+              router.push('/tempted');
+            }}
+            style={s.tempted}
+            accessibilityRole="button"
+          >
+            <Text style={s.temptedText}>Tempted? ›</Text>
+          </Pressable>
+        )}
+
         {existing && (
           <View style={{ marginTop: 40 }}>
             <Button kind="danger" title="Delete" onPress={remove} />
@@ -174,7 +229,7 @@ export function EditScreen() {
 
 const makeStyles = (t: Theme) =>
   StyleSheet.create({
-    screen: { flex: 1, backgroundColor: t.background },
+    screen: { flex: 1, backgroundColor: t.bg },
     bar: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -184,8 +239,12 @@ const makeStyles = (t: Theme) =>
       paddingBottom: 8,
     },
     barTitle: { fontSize: 17, fontWeight: '600', color: t.text },
-    barBtn: { fontSize: 16, color: t.accent },
+    barBtn: { fontSize: 16, color: t.sage },
     barSave: { fontWeight: '700' },
     content: { padding: 16, paddingBottom: 80 },
     days: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+    toggles: { gap: 8, marginTop: 22 },
+    timeRow: { backgroundColor: t.card, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
+    tempted: { alignSelf: 'center', marginTop: 36, padding: 8 },
+    temptedText: { fontSize: 15, color: t.muted, fontWeight: '500' },
   });
