@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Reanimated, { FadeIn, FadeOutDown, LinearTransition } from 'react-native-reanimated';
+import Reanimated, { FadeIn, FadeInDown, FadeOutDown, LinearTransition } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import * as Haptics from 'expo-haptics';
@@ -14,6 +14,7 @@ import { Text, TextInput } from '../components/Text';
 import { CheckCircle } from '../components/CheckCircle';
 import { SwipeRow } from '../components/SwipeRow';
 import { ReorderList } from '../components/ReorderList';
+import { StarButton } from '../components/StarButton';
 import type { Habit } from '../types';
 import { useTheme, useThemedStyles, type Theme, type Tint } from '../theme';
 
@@ -31,7 +32,8 @@ export function TodayScreen() {
   const insets = useSafeAreaInsets();
   const s = useThemedStyles(makeStyles);
   const t = useTheme();
-  const { habits, done, rolled, today, now, starredToday, toggleDone, setStar, removeHabit, reorder } = useStore();
+  const { habits, done, rolled, today, now, starredToday, toggleDone, setStar, removeHabit, reorder, settings } =
+    useStore();
   const [scrollEnabled, setScrollEnabled] = useState(true);
   const [leftOffFor, setLeftOffFor] = useState<Habit | null>(null);
   const closeLeftOff = useCallback(() => setLeftOffFor(null), []);
@@ -51,7 +53,24 @@ export function TodayScreen() {
     toggleDone(h);
     if (h.tough) setLeftOffFor(h);
   };
-  const star = (h: Habit) => setStar(h.id, !starredToday.has(h.id));
+  // Starring from the list: mark the row to leave upward, then star it on the next frame, so it
+  // rises out of the list as its tile fades in above.
+  const [leavingUp, setLeavingUp] = useState<Set<number>>(() => new Set());
+  const star = (h: Habit) => {
+    const on = !starredToday.has(h.id);
+    if (!on) return setStar(h.id, false);
+    setLeavingUp((cur) => new Set(cur).add(h.id));
+    requestAnimationFrame(() => setStar(h.id, true));
+    setTimeout(
+      () =>
+        setLeavingUp((cur) => {
+          const next = new Set(cur);
+          next.delete(h.id);
+          return next;
+        }),
+      600,
+    );
+  };
   const tileWidth = (width - 32 - 12) / 2;
 
   return (
@@ -98,13 +117,18 @@ export function TodayScreen() {
               {layout.starred.map((h) => (
                 <Reanimated.View
                   key={h.id}
-                  entering={FadeIn.duration(220)}
+                  entering={FadeInDown.duration(280)}
                   exiting={FadeOutDown.duration(260)}
                   layout={LinearTransition.duration(260)}
                   style={{ width: tileWidth }}
                 >
                   <SwipeRow name={h.name} starred onStar={() => star(h)} radius={22}>
-                    <Tile item={h} tint={h.tough ? t.sand : t.lavender} onCheck={() => check(h)} />
+                    <Tile
+                      item={h}
+                      tint={h.tough ? t.sand : t.lavender}
+                      onCheck={() => check(h)}
+                      onUnstar={() => star(h)}
+                    />
                   </SwipeRow>
                 </Reanimated.View>
               ))}
@@ -124,6 +148,7 @@ export function TodayScreen() {
               items={layout.list}
               keyOf={(h) => h.id}
               setScrollEnabled={setScrollEnabled}
+              leavingUp={leavingUp}
               onReorder={(ids) => {
                 // Everything not in the list (starred, done, other days' items) keeps its order after it.
                 const rest = habits.filter((h) => !ids.includes(h.id)).sort((a, b) => a.order - b.order);
@@ -131,7 +156,7 @@ export function TodayScreen() {
               }}
               renderItem={(h, i) => (
                 <SwipeRow name={h.name} starred={false} onStar={() => star(h)} onDelete={() => removeHabit(h.id)}>
-                  <ItemRow item={h} nowMin={nowMin} first={i === 0} onCheck={() => check(h)} />
+                  <ItemRow item={h} nowMin={nowMin} first={i === 0} onCheck={() => check(h)} onStar={() => star(h)} />
                 </SwipeRow>
               )}
             />
@@ -152,7 +177,10 @@ export function TodayScreen() {
             note: 'Something you log when you do it',
             onPress: () => openEdit(undefined, 'activity'),
           },
-          { label: 'Tempted?', note: 'Things you want to do less of', onPress: () => router.push('/tempted') },
+          // Tempted? is off unless switched back on in Settings.
+          ...(settings.showTempted
+            ? [{ label: 'Tempted?', note: 'Things you want to do less of', onPress: () => router.push('/tempted') }]
+            : []),
         ]}
       />
       {leftOffFor && <LeftOffPrompt key={leftOffFor.id} item={leftOffFor} onClose={closeLeftOff} />}
@@ -160,7 +188,7 @@ export function TodayScreen() {
   );
 }
 
-function Tile({ item, tint, onCheck }: { item: Habit; tint: Tint; onCheck(): void }) {
+function Tile({ item, tint, onCheck, onUnstar }: { item: Habit; tint: Tint; onCheck(): void; onUnstar(): void }) {
   const s = useThemedStyles(makeStyles);
   const label = [
     item.tough ? 'Tough' : null,
@@ -184,12 +212,16 @@ function Tile({ item, tint, onCheck }: { item: Habit; tint: Tint; onCheck(): voi
           fill={tint.strong}
           size={30}
         />
-        {!!label && (
-          <Text style={[s.tileLabel, { color: tint.strong }]} numberOfLines={1}>
-            {label}
-          </Text>
-        )}
+        <View style={{ flex: 1 }} />
+        <View style={s.tileStar}>
+          <StarButton on onPress={onUnstar} label={item.name} />
+        </View>
       </View>
+      {!!label && (
+        <Text style={[s.tileLabel, { color: tint.strong }]} numberOfLines={1}>
+          {label}
+        </Text>
+      )}
       <Text style={[s.tileName, { color: tint.ink }]}>{item.name}</Text>
       {!!item.why && <Text style={[s.tileWhy, { color: tint.strong }]}>{item.why}</Text>}
       {item.tough && !!item.left_off && (
@@ -199,7 +231,19 @@ function Tile({ item, tint, onCheck }: { item: Habit; tint: Tint; onCheck(): voi
   );
 }
 
-function ItemRow({ item, nowMin, first, onCheck }: { item: Habit; nowMin: number; first: boolean; onCheck(): void }) {
+function ItemRow({
+  item,
+  nowMin,
+  first,
+  onCheck,
+  onStar,
+}: {
+  item: Habit;
+  nowMin: number;
+  first: boolean;
+  onCheck(): void;
+  onStar(): void;
+}) {
   const s = useThemedStyles(makeStyles);
   const t = useTheme();
   const time = timeState(item.scheduled_time, nowMin);
@@ -208,12 +252,23 @@ function ItemRow({ item, nowMin, first, onCheck }: { item: Habit; nowMin: number
   return (
     <Pressable
       onPress={() => openEdit(item.id)}
-      style={[s.row, { backgroundColor: soon ? t.soonTint : t.card }, !first && s.rowDivider]}
+      style={[s.row, s.rowWithStar, { backgroundColor: soon ? t.soonTint : t.card }, !first && s.rowDivider]}
       accessibilityRole="button"
     >
       <CheckCircle checked={false} onToggle={onCheck} label={item.name} />
       <View style={s.rowBody}>
-        <Text style={s.rowName}>{item.name}</Text>
+        <View style={s.nameLine}>
+          <Text style={s.rowName}>{item.name}</Text>
+          {item.repeat !== 'once' && (
+            <SymbolView
+              name="arrow.triangle.2.circlepath"
+              size={12}
+              tintColor={t.muted}
+              accessibilityLabel="Repeats"
+              fallback={<Text style={{ color: t.muted, fontSize: 12 }}>↻</Text>}
+            />
+          )}
+        </View>
         {time && (
           <Text style={[s.rowTime, { color: lineColor }, time.kind !== 'later' && s.rowTimeStrong]}>
             {soon ? '● ' : ''}
@@ -221,14 +276,7 @@ function ItemRow({ item, nowMin, first, onCheck }: { item: Habit; nowMin: number
           </Text>
         )}
       </View>
-      {item.repeat !== 'once' && (
-        <SymbolView
-          name="arrow.triangle.2.circlepath"
-          size={17}
-          tintColor={t.muted}
-          fallback={<Text style={{ color: t.muted, fontSize: 16 }}>↻</Text>}
-        />
-      )}
+      <StarButton on={false} onPress={onStar} label={item.name} />
     </Pressable>
   );
 }
@@ -338,8 +386,10 @@ const makeStyles = (t: Theme) =>
     section: { fontSize: 15, fontWeight: '600', color: t.muted },
     tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
     tile: { borderRadius: 22, padding: 16, minHeight: 150, gap: 4 },
-    tileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, gap: 8 },
-    tileLabel: { fontSize: 12, fontWeight: '600', flexShrink: 1 },
+    tileTop: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+    tileLabel: { fontSize: 12, fontWeight: '600' },
+    // The star sits in the corner; its 44 pt target reaches into the tile's padding.
+    tileStar: { marginRight: -12, marginVertical: -8 },
     tileName: { fontSize: 18, fontWeight: '600' },
     tileWhy: { fontSize: 13.5, lineHeight: 18, opacity: 0.9 },
     tileLeftOff: { fontSize: 13, marginTop: 8 },
@@ -353,9 +403,12 @@ const makeStyles = (t: Theme) =>
       gap: 14,
       minHeight: 60,
     },
+    // The star's 44 pt target runs to the card's right edge.
+    rowWithStar: { paddingRight: 4 },
     rowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.line },
     rowBody: { flex: 1, gap: 2 },
-    rowName: { fontSize: 17, color: t.text },
+    nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    rowName: { fontSize: 17, color: t.text, flexShrink: 1 },
     rowTime: { fontSize: 14, fontVariant: ['tabular-nums'] },
     rowTimeStrong: { fontWeight: '600' },
     doneDot: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },

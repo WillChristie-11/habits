@@ -18,7 +18,7 @@ const SYNC_DEBOUNCE_MS = 400;
  * Keeps scheduled notifications in step with the data: re-plans (lib/notify) whenever items,
  * check-offs, stars or settings change and when the app comes back, then logs what's scheduled.
  * Applies the buttons: Done (tough item), Roll to tomorrow (evening), an activity (catch-up), and
- * Tempted?'s follow-ups.
+ * Tempted?'s follow-ups (Tempted? itself only opens while it's switched on).
  */
 export function NotificationBridge() {
   const store = useStore();
@@ -40,10 +40,10 @@ export function NotificationBridge() {
       if (r.type === 'follow' && r.occurrenceId != null) {
         if (r.action === 'feel') await s.rateOccurrence(r.occurrenceId, { feeling: r.feeling });
         else if (r.action === 'note') await s.rateOccurrence(r.occurrenceId, { note: r.text });
-        else router.push({ pathname: '/tempted', params: { occ: String(r.occurrenceId) } });
+        else if (s.settings.showTempted) router.push({ pathname: '/tempted', params: { occ: String(r.occurrenceId) } });
         return;
       }
-      if (r.type === 'timer') return void router.push('/tempted'); // Wait 10 min is up
+      if (r.type === 'timer') return void (s.settings.showTempted && router.push('/tempted')); // Wait 10 min is up
       if (r.type !== 'plan' || !r.notifId) return;
       await s.markNotif(r.notifId);
       // Buttons act on the day the notification was for (it may be answered after midnight).
@@ -69,7 +69,9 @@ export function NotificationBridge() {
   }, []);
 
   // Ask for permission once there's something to remind about.
-  const wants = habits.some((h) => h.kind === 'item' || h.kind === 'activity' || isCutBack(h));
+  const wants = habits.some(
+    (h) => h.kind === 'item' || h.kind === 'activity' || (settings.showTempted && isCutBack(h)),
+  );
   useEffect(() => {
     if (wants) requestPermission();
   }, [wants]);

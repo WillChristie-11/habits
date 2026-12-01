@@ -6,13 +6,13 @@ import * as Clipboard from 'expo-clipboard';
 import { exportBackup, pickBackup, restoreBackup } from '../lib/backup';
 import { SHORTCUT_HOW_TO, shortcutLines } from '../lib/notify';
 import { useStore } from '../store';
-import { Button, Help } from '../components/ui';
+import { Button, Help, Toggle } from '../components/ui';
 import type { MigrationReport } from '../db/migrate';
 import { useThemedStyles, type Theme } from '../theme';
 
 export function SettingsScreen() {
   const s = useThemedStyles(makeStyles);
-  const { settings, reloadAll, habits } = useStore();
+  const { settings, reloadAll, habits, updateSettings } = useStore();
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState<'export' | 'import' | null>(null);
 
@@ -133,6 +133,17 @@ export function SettingsScreen() {
         <View style={{ marginTop: 8 }}>
           <Help>Follows your phone: light when it’s light, dark when it’s dark.</Help>
         </View>
+
+        {/* Switched-off features: their data is kept and they can come back. */}
+        <Text style={[s.group, s.hidden]}>Switched off</Text>
+        <View style={{ marginTop: 8 }}>
+          <Toggle
+            label="Show Tempted?"
+            note="Things you want to do less of. Off: hidden from the app; its logs stay in the database and in backups."
+            value={settings.showTempted}
+            onChange={(v) => updateSettings({ showTempted: v })}
+          />
+        </View>
       </ScrollView>
     </View>
   );
@@ -191,6 +202,7 @@ const makeStyles = (t: Theme) =>
     barBtn: { fontSize: 16, color: t.accent, fontWeight: '600' },
     content: { padding: 16, paddingBottom: 80 },
     group: { fontSize: 17, fontWeight: '600', color: t.text },
+    hidden: { marginTop: 48, fontSize: 14, color: t.textMuted },
     box: { backgroundColor: t.surface, borderRadius: 12, padding: 12, marginTop: 10, gap: 3 },
     boxTitle: { fontSize: 15, fontWeight: '600', color: t.text, marginBottom: 4 },
     boxLine: { fontSize: 14, color: t.textMuted, lineHeight: 19 },

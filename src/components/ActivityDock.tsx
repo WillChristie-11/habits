@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOutDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { router } from 'expo-router';
@@ -9,6 +9,7 @@ import { activitiesOf, activityTint } from '../lib/items';
 import { addDays } from '../lib/dates';
 import { Text } from './Text';
 import { Sheet } from './Sheet';
+import { PillBar } from './PillBar';
 import { TimeField } from './TimeField';
 import { Button } from './ui';
 import type { Habit } from '../types';
@@ -31,13 +32,13 @@ interface Logged {
 const hm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
 /**
- * The bar pinned to the bottom of Today: one tinted pill per activity (tap = log now, hold for
- * more), then the ＋. Swipe up on it for Weeks.
+ * The bar pinned to the bottom of Today: one tinted pill per activity (tap = log now; hold to
+ * lift it, then drag to reorder or let go for its menu), then the ＋. Swipe up on it for Weeks.
  */
 export function ActivityDock({ bottom, onAdd }: { bottom: number; onAdd(): void }) {
   const s = useThemedStyles(makeStyles);
   const t = useTheme();
-  const { habits, done, today, logActivity, unlogActivity, removeHabit } = useStore();
+  const { habits, done, today, logActivity, unlogActivity, removeHabit, reorder } = useStore();
   const activities = activitiesOf(habits);
   const [bar, setBar] = useState<Logged | null>(null);
   const [pop, setPop] = useState<{ id: number; key: number } | null>(null);
@@ -89,34 +90,28 @@ export function ActivityDock({ bottom, onAdd }: { bottom: number; onAdd(): void 
       <GestureDetector gesture={swipeUp}>
         <View style={[s.dock, { paddingBottom: bottom + 6 }]}>
           <View style={s.row}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={s.pills}
-              style={{ flex: 1 }}
-            >
-              {activities.map((h) => {
+            <PillBar
+              activities={activities}
+              onTap={(h) => log(h)}
+              onMenu={(h) => setMenuFor(h)}
+              onReorder={reorder}
+              renderPill={(h) => {
                 const c = t.activity[activityTint(h, activities)];
                 const logged = done.get(h.id)?.has(today);
                 return (
-                  <Pressable
-                    key={h.id}
-                    onPress={() => log(h)}
-                    onLongPress={() => {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-                      setMenuFor(h);
-                    }}
-                    style={({ pressed }) => [s.pill, { backgroundColor: c.bg }, pressed && { opacity: 0.75 }]}
+                  <View
+                    style={[s.pill, { backgroundColor: c.bg }]}
+                    accessible
                     accessibilityRole="button"
                     accessibilityLabel={logged ? `${h.name}, logged today` : `Log ${h.name}`}
-                    accessibilityHint="Hold for more"
+                    accessibilityHint="Hold to move, or for more"
                   >
                     <Text style={[s.pillText, { color: c.ink }]}>{h.name}</Text>
                     {pop?.id === h.id && <PlusOne key={pop.key} color={c.ink} />}
-                  </Pressable>
+                  </View>
                 );
-              })}
-            </ScrollView>
+              }}
+            />
             <Pressable
               onPress={() => {
                 Haptics.selectionAsync().catch(() => {});
@@ -124,7 +119,7 @@ export function ActivityDock({ bottom, onAdd }: { bottom: number; onAdd(): void 
               }}
               style={({ pressed }) => [s.fab, pressed && { transform: [{ scale: 0.94 }] }]}
               accessibilityRole="button"
-              accessibilityLabel="Add: new item, new activity, or Tempted?"
+              accessibilityLabel="Add a new item or activity"
             >
               <Text style={s.fabPlus}>＋</Text>
             </Pressable>
@@ -277,7 +272,6 @@ const makeStyles = (t: Theme) =>
   StyleSheet.create({
     dock: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: t.bg, paddingTop: 10 },
     row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 10 },
-    pills: { gap: 8, alignItems: 'center', paddingRight: 4 },
     pill: { paddingHorizontal: 20, height: 48, borderRadius: 24, justifyContent: 'center' },
     pillText: { fontSize: 16, fontWeight: '600' },
     plusOne: { position: 'absolute', top: 3, right: 9 },

@@ -16,6 +16,8 @@ export interface Settings {
   migration: MigrationReport | null;
   /** Each notification type on/off and its time; "Pause all today". */
   notifications: NotifSettings;
+  /** Tempted? (cut-back items) is switched off; its data stays. Settings → Show Tempted?. */
+  showTempted: boolean;
 }
 
 const DEFAULT_SETTINGS: Settings = {
@@ -23,6 +25,7 @@ const DEFAULT_SETTINGS: Settings = {
   timers: {},
   migration: null,
   notifications: DEFAULT_NOTIFS,
+  showTempted: false,
 };
 
 interface Store {

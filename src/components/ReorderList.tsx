@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Animated, StyleSheet } from 'react-native';
-import Reanimated, { FadeIn, FadeOutDown, LinearTransition } from 'react-native-reanimated';
+import Reanimated, { FadeIn, FadeOutDown, FadeOutUp, LinearTransition } from 'react-native-reanimated';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
 import { useThemedStyles, type Theme } from '../theme';
@@ -12,13 +12,15 @@ interface Props<T> {
   /** The keys in their new order, after a drop. */
   onReorder(keys: number[]): void;
   setScrollEnabled(v: boolean): void;
+  /** Rows leaving upward (just starred: they rise into the tiles); the rest fade down into Done. */
+  leavingUp?: Set<number>;
 }
 
 /**
- * Hold a row, then drag to reorder. Rows that leave (checked off) fade down and the rest glide
- * up into place.
+ * Hold a row, then drag to reorder. Rows that leave fade down (checked off) or up (starred), and
+ * the rest glide into place.
  */
-export function ReorderList<T>({ items, keyOf, renderItem, onReorder, setScrollEnabled }: Props<T>) {
+export function ReorderList<T>({ items, keyOf, renderItem, onReorder, setScrollEnabled, leavingUp }: Props<T>) {
   const s = useThemedStyles(makeStyles);
   const heights = useRef<number[]>([]);
   const [dy] = useState(() => new Animated.Value(0));
@@ -77,7 +79,7 @@ export function ReorderList<T>({ items, keyOf, renderItem, onReorder, setScrollE
           <Reanimated.View
             key={keyOf(item)}
             entering={FadeIn.duration(220)}
-            exiting={FadeOutDown.duration(260)}
+            exiting={leavingUp?.has(keyOf(item)) ? FadeOutUp.duration(260) : FadeOutDown.duration(260)}
             layout={LinearTransition.duration(260)}
             style={dragging ? { zIndex: 10 } : undefined}
           >

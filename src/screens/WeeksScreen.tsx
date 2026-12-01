@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/Text';
+import { ReorderList } from '../components/ReorderList';
 import { useStore } from '../store';
 import { activitiesOf, activityTint, firstWeek, weekStarts, weekSummary } from '../lib/items';
 import { addDays, fromKey, weekStart } from '../lib/dates';
@@ -31,6 +32,7 @@ export function WeeksScreen() {
   const insets = useSafeAreaInsets();
   const { habits, records, stars, today } = useStore();
   const [count, setCount] = useState(PAGE);
+  const [scrollEnabled, setScrollEnabled] = useState(true);
   const oldest = useMemo(() => firstWeek(habits, records, stars), [habits, records, stars]);
   const weeks = useMemo(() => {
     const all = weekStarts(today, count);
@@ -47,7 +49,8 @@ export function WeeksScreen() {
       <FlatList
         data={weeks}
         keyExtractor={(w) => w}
-        renderItem={({ item, index }) => <WeekCard start={item} index={index} />}
+        scrollEnabled={scrollEnabled}
+        renderItem={({ item, index }) => <WeekCard start={item} index={index} setScrollEnabled={setScrollEnabled} />}
         onEndReached={more}
         onEndReachedThreshold={0.6}
         contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 40 }]}
@@ -63,10 +66,18 @@ export function WeeksScreen() {
   );
 }
 
-function WeekCard({ start, index }: { start: string; index: number }) {
+function WeekCard({
+  start,
+  index,
+  setScrollEnabled,
+}: {
+  start: string;
+  index: number;
+  setScrollEnabled(v: boolean): void;
+}) {
   const s = useThemedStyles(makeStyles);
   const t = useTheme();
-  const { habits, done, stars, today } = useStore();
+  const { habits, done, stars, today, reorder } = useStore();
   const week = useMemo(() => weekSummary(habits, done, stars, start, today), [habits, done, stars, start, today]);
   const activities = activitiesOf(habits);
   const name = start === weekStart(today) ? 'This week' : index === 1 ? 'Last week' : null;
@@ -91,27 +102,34 @@ function WeekCard({ start, index }: { start: string; index: number }) {
             </View>
             <View style={s.totalCol} />
           </View>
-          {week.rows.map((r) => {
-            const c = t.activity[activityTint(r.habit, activities)];
-            return (
-              <View key={r.habit.id} style={[s.row, s.activityRow]}>
-                <View style={s.nameCol}>
-                  <View style={[s.key, { backgroundColor: c.dot }]} />
-                  <Text style={s.name} numberOfLines={1}>
-                    {r.habit.name}
+          {/* Hold a row to lift it, drag to reorder: the same order as the pills on Today. */}
+          <ReorderList
+            items={week.rows}
+            keyOf={(r) => r.habit.id}
+            setScrollEnabled={setScrollEnabled}
+            onReorder={(ids) => reorder([...ids, ...activities.map((a) => a.id).filter((id) => !ids.includes(id))])}
+            renderItem={(r) => {
+              const c = t.activity[activityTint(r.habit, activities)];
+              return (
+                <View style={[s.row, s.activityRow]}>
+                  <View style={s.nameCol}>
+                    <View style={[s.key, { backgroundColor: c.dot }]} />
+                    <Text style={s.name} numberOfLines={1}>
+                      {r.habit.name}
+                    </Text>
+                  </View>
+                  <View style={s.dots}>
+                    {r.days.map((on, i) => (
+                      <View key={i} style={[s.dot, { backgroundColor: on ? c.dot : t.fill }]} />
+                    ))}
+                  </View>
+                  <Text style={s.total} numberOfLines={1}>
+                    {r.total}
                   </Text>
                 </View>
-                <View style={s.dots}>
-                  {r.days.map((on, i) => (
-                    <View key={i} style={[s.dot, { backgroundColor: on ? c.dot : t.fill }]} />
-                  ))}
-                </View>
-                <Text style={s.total} numberOfLines={1}>
-                  {r.total}
-                </Text>
-              </View>
-            );
-          })}
+              );
+            }}
+          />
         </>
       ) : (
         <Text style={s.none}>{activities.length ? 'Nothing logged.' : 'No activities yet.'}</Text>
@@ -148,7 +166,8 @@ const makeStyles = (t: Theme) =>
     cardTitle: { fontSize: 18, fontWeight: '600', color: t.text },
     range: { fontSize: 14, color: t.muted, fontVariant: ['tabular-nums'] },
     row: { flexDirection: 'row', alignItems: 'center' },
-    activityRow: { paddingVertical: 7 },
+    // Opaque, so a lifted row covers the ones it passes.
+    activityRow: { paddingVertical: 7, backgroundColor: t.card },
     nameCol: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
     key: { width: 8, height: 8, borderRadius: 4 },
     name: { fontSize: 16, color: t.text, flexShrink: 1 },
