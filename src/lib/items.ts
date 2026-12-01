@@ -24,6 +24,20 @@ export function indexDone(records: DayRecord[]): DoneIndex {
 
 export const doneOn = (idx: DoneIndex, id: number, date: string) => idx.get(id)?.has(date) ?? false;
 
+/**
+ * Items rolled to tomorrow, by date (from the evening notification): a "skipped" record. They
+ * leave that day's list and come back the next day.
+ */
+export function indexRolled(records: DayRecord[]): Map<string, Set<number>> {
+  const out = new Map<string, Set<number>>();
+  for (const r of records) {
+    if (r.status !== 'skipped') continue;
+    if (!out.has(r.date)) out.set(r.date, new Set());
+    out.get(r.date)!.add(r.habit_id);
+  }
+  return out;
+}
+
 /** Weekdays (0 = Sunday) an item set to "some days" repeats on. */
 export const itemDays = (h: Habit) => (h.repeat === 'days' ? (h.frequency.days ?? []) : null);
 
@@ -170,8 +184,10 @@ export function todayLayout(
   starred: Set<number>,
   date: string,
   nowMin: number,
+  /** Ids rolled to tomorrow from this day. */
+  rolled: Set<number> = new Set(),
 ): TodayLayout {
-  const items = itemsFor(habits, idx, date);
+  const items = itemsFor(habits, idx, date).filter((h) => !rolled.has(h.id));
   const open = items.filter((h) => !doneOn(idx, h.id, date));
   const rest = open.filter((h) => !starred.has(h.id));
   const soon = rest

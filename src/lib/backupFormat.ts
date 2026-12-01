@@ -23,6 +23,7 @@ export const BACKUP_TABLES = [
   'goals',
   'goal_steps',
   'stars',
+  'notif_log',
 ] as const;
 
 export interface Backup {

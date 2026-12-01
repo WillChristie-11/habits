@@ -4,6 +4,7 @@ import type { ActivityUnit, DayRecord, Frequency, Habit, HabitInput, Meta, Occur
 import { BACKUP_APP, type Backup } from '../lib/backupFormat';
 import { SCHEMA_VERSION, upgrade, type SqlDb } from './schema';
 import { migrateToItems } from './migrate';
+import { NOTIF_TYPES, type NotifLogRow, type NotifType, type PlannedNotif } from '../lib/notify';
 
 export { SCHEMA_VERSION };
 
@@ -380,4 +381,79 @@ export async function reorderHabits(ids: number[]): Promise<void> {
 export async function setLeftOff(habitId: number, text: string | null): Promise<void> {
   const db = await getDb();
   await db.runAsync('UPDATE habits SET left_off = ? WHERE id = ?', text, habitId);
+}
+
+// --- Notification log -------------------------------------------------------------------------
+
+export async function loadNotifLog(): Promise<NotifLogRow[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<Omit<NotifLogRow, 'habit_ids'> & { habit_ids: string }>(
+    'SELECT id, type, date, habit_ids, sent_at, opened_at FROM notif_log ORDER BY sent_at',
+  );
+  return rows
+    .filter((r) => (NOTIF_TYPES as readonly string[]).includes(r.type))
+    .map((r) => {
+      let ids: number[] = [];
+      try {
+        const v = JSON.parse(r.habit_ids);
+        if (Array.isArray(v)) ids = v.filter((x) => typeof x === 'number');
+      } catch {}
+      return { ...r, type: r.type as NotifType, habit_ids: ids };
+    });
+}
+
+/**
+ * Keep the log in step with what's scheduled: planned notifications are written (or rewritten)
+ * with their time; future ones no longer planned are dropped. Rows whose time has passed stay
+ * as history (sent).
+ */
+export async function syncNotifLog(planned: PlannedNotif[], now: Date): Promise<void> {
+  const db = await getDb();
+  const nowIso = now.toISOString();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      `DELETE FROM notif_log WHERE sent_at > ? AND opened_at IS NULL
+       AND id NOT IN (${planned.map(() => '?').join(',') || "''"})`,
+      nowIso,
+      ...planned.map((p) => p.id),
+    );
+    for (const p of planned) {
+      await db.runAsync(
+        `INSERT INTO notif_log (id, type, date, habit_ids, sent_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET habit_ids = excluded.habit_ids, sent_at = excluded.sent_at
+         WHERE notif_log.sent_at > ?`,
+        p.id,
+        p.type,
+        p.date,
+        JSON.stringify(p.habitIds),
+        p.at.toISOString(),
+        nowIso,
+      );
+    }
+  });
+}
+
+/** Tapped, or a button used. */
+export async function markNotifOpened(id: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(
+    'UPDATE notif_log SET opened_at = COALESCE(opened_at, ?) WHERE id = ?',
+    new Date().toISOString(),
+    id,
+  );
+}
+
+/** Roll items to tomorrow: a "skipped" record for the day (only where nothing is recorded yet). */
+export async function rollItems(ids: number[], date: string): Promise<void> {
+  const db = await getDb();
+  const now = new Date().toISOString();
+  await db.withTransactionAsync(async () => {
+    for (const id of ids)
+      await db.runAsync(
+        `INSERT OR IGNORE INTO records (habit_id, date, status, feeling, timestamp, meta) VALUES (?, ?, 'skipped', NULL, ?, NULL)`,
+        id,
+        date,
+        now,
+      );
+  });
 }

@@ -11,7 +11,7 @@ export interface SqlDb {
   withTransactionAsync(fn: () => Promise<void>): Promise<void>;
 }
 
-export const SCHEMA_VERSION = 20;
+export const SCHEMA_VERSION = 21;
 
 /**
  * Bring the database from `version` up to `target` (default: the current schema). Returns what
@@ -310,6 +310,22 @@ export async function upgrade(db: SqlDb, version: number, target = SCHEMA_VERSIO
         habit_id INTEGER NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
         date TEXT NOT NULL,
         PRIMARY KEY (habit_id, date)
+      );
+    `);
+  }
+  if (version < 21 && target >= 21) {
+    // v21: the notification log. One row per notification (keyed by its id), written when it's
+    // scheduled; it counts as sent once its time passes. opened_at = tapped or a button used.
+    // Whether it was acted on (opened, or a related item done within 30 min) and the
+    // every-other-day rule are worked out from this and the records (lib/notify.ts).
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS notif_log (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL,
+        date TEXT NOT NULL,
+        habit_ids TEXT NOT NULL DEFAULT '[]',
+        sent_at TEXT NOT NULL,
+        opened_at TEXT
       );
     `);
   }

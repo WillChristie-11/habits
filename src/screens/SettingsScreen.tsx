@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../components/Text';
 import { router } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
 import { exportBackup, pickBackup, restoreBackup } from '../lib/backup';
+import { SHORTCUT_HOW_TO, shortcutLines } from '../lib/notify';
 import { useStore } from '../store';
 import { Button, Help } from '../components/ui';
 import type { MigrationReport } from '../db/migrate';
@@ -10,7 +12,8 @@ import { useThemedStyles, type Theme } from '../theme';
 
 export function SettingsScreen() {
   const s = useThemedStyles(makeStyles);
-  const { settings, reloadAll } = useStore();
+  const { settings, reloadAll, habits } = useStore();
+  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState<'export' | 'import' | null>(null);
 
   return (
@@ -81,6 +84,45 @@ export function SettingsScreen() {
               } catch (e) {
                 Alert.alert('Can’t use that file', String((e as Error).message ?? e));
               }
+            }}
+          />
+        </View>
+
+        <Text style={[s.group, { marginTop: 32 }]}>Reminders</Text>
+        <Pressable
+          onPress={() => router.push('/reminders')}
+          style={({ pressed }) => [s.box, pressed && { opacity: 0.7 }]}
+          accessibilityRole="button"
+        >
+          <Text style={s.boxTitle}>Reminders ›</Text>
+          <Text style={s.boxLine}>Morning, midday, tough item, timed items, evening, catch-up. At most 5 a day.</Text>
+        </Pressable>
+
+        <Text style={[s.group, { marginTop: 32 }]}>Shortcuts</Text>
+        <View style={s.box}>
+          <Text style={s.boxLine}>
+            A nudge in your own words when you open a distracting app. Copy the list, then set it up once in the
+            Shortcuts app:
+          </Text>
+          {SHORTCUT_HOW_TO.map((step, i) => (
+            <Text key={step} style={s.boxLine}>
+              {i + 1}. {step}
+            </Text>
+          ))}
+        </View>
+        <View style={{ marginTop: 10 }}>
+          <Button
+            kind="secondary"
+            title={copied ? 'Copied' : 'Copy my whys for Shortcuts'}
+            onPress={async () => {
+              const lines = shortcutLines(habits);
+              if (!lines.length) {
+                Alert.alert('Nothing to copy yet', 'Give an item a why, or add an activity, first.');
+                return;
+              }
+              await Clipboard.setStringAsync(lines.join('\n'));
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2000);
             }}
           />
         </View>

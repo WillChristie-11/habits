@@ -49,6 +49,7 @@ function ThemedStack() {
         <Stack.Screen name="index" />
         <Stack.Screen name="edit" options={{ presentation: 'modal' }} />
         <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="reminders" options={{ presentation: 'modal' }} />
         <Stack.Screen name="tempted" options={{ presentation: 'modal' }} />
         <Stack.Screen name="weeks" options={{ presentation: 'modal' }} />
       </Stack>

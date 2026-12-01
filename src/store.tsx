@@ -3,7 +3,8 @@ import { AppState } from 'react-native';
 import * as db from './db/db';
 import type { MigrationReport } from './db/migrate';
 import { todayKey } from './lib/dates';
-import { indexDone, type DoneIndex, type Star } from './lib/items';
+import { indexDone, indexRolled, itemsFor, type DoneIndex, type Star } from './lib/items';
+import { DEFAULT_NOTIFS, type NotifLogRow, type NotifSettings, type PlannedNotif } from './lib/notify';
 import type { DayRecord, Habit, HabitInput, Occurrence } from './types';
 
 export interface Settings {
@@ -13,9 +14,16 @@ export interface Settings {
   timers: Record<string, number>;
   /** What the v19 redesign moved (Settings → Your data). */
   migration: MigrationReport | null;
+  /** Each notification type on/off and its time; "Pause all today". */
+  notifications: NotifSettings;
 }
 
-const DEFAULT_SETTINGS: Settings = { handledResponses: [], timers: {}, migration: null };
+const DEFAULT_SETTINGS: Settings = {
+  handledResponses: [],
+  timers: {},
+  migration: null,
+  notifications: DEFAULT_NOTIFS,
+};
 
 interface Store {
   ready: boolean;
@@ -33,6 +41,17 @@ interface Store {
   setStar(id: number, on: boolean): Promise<void>;
   /** Save a new list order (ids in order). */
   reorder(ids: number[]): Promise<void>;
+  /** Items rolled to tomorrow, by date. */
+  rolled: Map<string, Set<number>>;
+  /** Roll today's open items (or the given ones) to tomorrow. */
+  rollToTomorrow(ids?: number[]): Promise<void>;
+  /** Every notification sent or scheduled (newest last). */
+  notifLog: NotifLogRow[];
+  /** Write what was just scheduled to the log. */
+  syncNotifLog(planned: PlannedNotif[]): Promise<void>;
+  /** A notification was tapped or a button used. */
+  markNotif(id: string): Promise<void>;
+  updateNotifications(patch: Partial<NotifSettings>): Promise<void>;
   /** A tough item's "Left off at…" line. */
   setLeftOff(h: Habit, text: string | null): Promise<void>;
   settings: Settings;
@@ -78,11 +97,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [records, setRecords] = useState<DayRecord[]>([]);
   const [occurrences, setOccurrences] = useState<Occurrence[]>([]);
   const [stars, setStars] = useState<Star[]>([]);
+  const [notifLog, setNotifLog] = useState<NotifLogRow[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [now, setNow] = useState(() => new Date());
 
   const reload = useCallback(async () => {
-    const [h, r, o, st] = await Promise.all([db.loadHabits(), db.loadRecords(), db.loadOccurrences(), db.loadStars()]);
+    const [h, r, o, st, nl] = await Promise.all([
+      db.loadHabits(),
+      db.loadRecords(),
+      db.loadOccurrences(),
+      db.loadStars(),
+      db.loadNotifLog(),
+    ]);
+    setNotifLog(nl);
     setStars(st);
     setHabits(h);
     setRecords(r);
@@ -95,7 +122,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     for (const k of Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]) {
       if (raw[k] == null) continue;
       try {
-        (s as Record<string, unknown>)[k] = JSON.parse(raw[k]);
+        const v = JSON.parse(raw[k]);
+        const d = DEFAULT_SETTINGS[k];
+        // Objects merge over their defaults, so settings added later get a value.
+        (s as Record<string, unknown>)[k] =
+          d && typeof d === 'object' && !Array.isArray(d) && v && typeof v === 'object' ? { ...d, ...v } : v;
       } catch {}
     }
     setSettings(s);
@@ -121,6 +152,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const today = todayKey(now);
   const done = useMemo(() => indexDone(records), [records]);
+  const rolled = useMemo(() => indexRolled(records), [records]);
   const starredToday = useMemo(
     () => new Set(stars.filter((x) => x.date === today).map((x) => x.habit_id)),
     [stars, today],
@@ -151,6 +183,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setHabits((prev) => prev.map((h) => (ids.includes(h.id) ? { ...h, order: ids.indexOf(h.id) } : h)));
         await db.reorderHabits(ids);
         await reload();
+      },
+      rolled,
+      async rollToTomorrow(ids) {
+        const open =
+          ids ??
+          itemsFor(habits, done, today)
+            .filter((h) => !done.get(h.id)?.has(today))
+            .map((h) => h.id);
+        await db.rollItems(open, today);
+        await reload();
+      },
+      notifLog,
+      async syncNotifLog(planned) {
+        await db.syncNotifLog(planned, new Date());
+        setNotifLog(await db.loadNotifLog());
+      },
+      async markNotif(id) {
+        await db.markNotifOpened(id);
+        setNotifLog(await db.loadNotifLog());
+      },
+      async updateNotifications(patch) {
+        const next = { ...settings.notifications, ...patch };
+        setSettings((cur) => ({ ...cur, notifications: next }));
+        await db.saveSetting('notifications', JSON.stringify(next));
       },
       async setLeftOff(h, text) {
         await db.setLeftOff(h.id, text?.trim() || null);
@@ -224,7 +280,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await reload();
       },
     }),
-    [ready, habits, records, done, today, stars, starredToday, settings, now, occurrences, reload, loadSettingsFromDb],
+    [
+      ready,
+      habits,
+      records,
+      done,
+      rolled,
+      today,
+      stars,
+      starredToday,
+      notifLog,
+      settings,
+      now,
+      occurrences,
+      reload,
+      loadSettingsFromDb,
+    ],
   );
 
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;

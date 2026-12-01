@@ -167,6 +167,13 @@ export function EditScreen() {
                   <TimeField value={f.scheduled_time} onChange={(scheduled_time) => set({ scheduled_time })} />
                 </View>
               )}
+              {f.scheduled_time != null && (
+                <Toggle
+                  label="Remind me 10 min before"
+                  value={f.meta?.remind !== false}
+                  onChange={(on) => set({ meta: { ...(f.meta ?? {}), remind: on } })}
+                />
+              )}
             </View>
 
             {/* Only when editing: where you stopped on a tough one. */}

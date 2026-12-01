@@ -31,7 +31,7 @@ export function TodayScreen() {
   const insets = useSafeAreaInsets();
   const s = useThemedStyles(makeStyles);
   const t = useTheme();
-  const { habits, done, today, now, starredToday, toggleDone, setStar, removeHabit, reorder } = useStore();
+  const { habits, done, rolled, today, now, starredToday, toggleDone, setStar, removeHabit, reorder } = useStore();
   const [scrollEnabled, setScrollEnabled] = useState(true);
   const [leftOffFor, setLeftOffFor] = useState<Habit | null>(null);
   const closeLeftOff = useCallback(() => setLeftOffFor(null), []);
@@ -40,8 +40,8 @@ export function TodayScreen() {
 
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const layout = useMemo(
-    () => todayLayout(habits, done, starredToday, today, nowMin),
-    [habits, done, starredToday, today, nowMin],
+    () => todayLayout(habits, done, starredToday, today, nowMin, rolled.get(today)),
+    [habits, done, starredToday, today, nowMin, rolled],
   );
   const dateLine = fromKey(today).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
   const allDone = layout.total > 0 && layout.doneCount === layout.total;

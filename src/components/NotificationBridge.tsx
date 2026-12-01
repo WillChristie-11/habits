@@ -1,22 +1,29 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { router } from 'expo-router';
 import { useStore } from '../store';
+import { planNotifications } from '../lib/notify';
 import { isCutBack } from '../lib/cutback';
 import {
-  cancelRetiredNotifications,
   initNotifications,
   listenForResponses,
   requestPermission,
+  syncNotifications,
   type Response,
 } from '../lib/notifications';
 
+const SYNC_DEBOUNCE_MS = 400;
+
 /**
- * Notifications since the redesign: only Tempted?'s follow-ups ("How do you feel now?", answered
- * 1–5 or with a note right from the notification) and its Wait 10 min alert. On start it also
- * clears anything the old planner left scheduled (reminders, nudges, check-ins).
+ * Keeps scheduled notifications in step with the data: re-plans (lib/notify) whenever items,
+ * check-offs, stars or settings change and when the app comes back, then logs what's scheduled.
+ * Applies the buttons: Done (tough item), Roll to tomorrow (evening), an activity (catch-up), and
+ * Tempted?'s follow-ups.
  */
 export function NotificationBridge() {
   const store = useStore();
+  const { habits, records, starredToday, settings, today } = store;
+  const [foreground, setForeground] = useState(0);
   const storeRef = useRef(store);
   useEffect(() => {
     storeRef.current = store;
@@ -24,7 +31,6 @@ export function NotificationBridge() {
 
   useEffect(() => {
     initNotifications();
-    cancelRetiredNotifications();
     const handled = new Set<string>(storeRef.current.settings.handledResponses);
     const apply = async (r: Response) => {
       if (handled.has(r.key)) return;
@@ -37,18 +43,57 @@ export function NotificationBridge() {
         else router.push({ pathname: '/tempted', params: { occ: String(r.occurrenceId) } });
         return;
       }
-      if (r.type === 'timer') router.push('/tempted'); // Wait 10 min is up
+      if (r.type === 'timer') return void router.push('/tempted'); // Wait 10 min is up
+      if (r.type !== 'plan' || !r.notifId) return;
+      await s.markNotif(r.notifId);
+      // Buttons act on the day the notification was for (it may be answered after midnight).
+      const isToday = r.date === s.today;
+      if (r.action === 'done' && isToday) {
+        const h = s.habits.find((x) => x.id === r.habitIds[0]);
+        if (h && !s.done.get(h.id)?.has(s.today)) await s.toggleDone(h);
+      } else if (r.action === 'roll' && isToday) {
+        await s.rollToTomorrow();
+      } else if (r.action === 'log' && r.logId != null && r.date) {
+        const a = s.habits.find((x) => x.id === r.logId);
+        if (a) await s.logActivity(a, { date: r.date });
+      }
     };
-    return listenForResponses((r) => {
+    const stop = listenForResponses((r) => {
       apply(r);
     });
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && setForeground((n) => n + 1));
+    return () => {
+      stop();
+      sub.remove();
+    };
   }, []);
 
-  // Follow-ups need permission; ask once there's something to follow up on.
-  const hasCutBacks = store.habits.some(isCutBack);
+  // Ask for permission once there's something to remind about.
+  const wants = habits.some((h) => h.kind === 'item' || h.kind === 'activity' || isCutBack(h));
   useEffect(() => {
-    if (hasCutBacks) requestPermission();
-  }, [hasCutBacks]);
+    if (wants) requestPermission();
+  }, [wants]);
+
+  // Debounced re-plan.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      const s = storeRef.current;
+      const plan = planNotifications({
+        habits: s.habits,
+        records: s.records,
+        done: s.done,
+        rolled: s.rolled,
+        starredToday: s.starredToday,
+        settings: s.settings.notifications,
+        log: s.notifLog,
+        now: new Date(),
+      });
+      syncNotifications(plan).then(async (scheduled) => {
+        if (scheduled) await s.syncNotifLog(plan);
+      });
+    }, SYNC_DEBOUNCE_MS);
+    return () => clearTimeout(id);
+  }, [habits, records, starredToday, settings.notifications, today, foreground]);
 
   return null;
 }
