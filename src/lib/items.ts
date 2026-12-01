@@ -1,5 +1,5 @@
 // Pure logic for the item list on Today. No %, streaks or "missed": an item is done today or not.
-import type { DayRecord, Habit, HabitInput, Repeat } from '../types';
+import { TINTS, type DayRecord, type Habit, type HabitInput, type Repeat, type TintName } from '../types';
 
 import { addDays, formatTime, toKey, weekday, weekStart } from './dates';
 
@@ -200,15 +200,45 @@ export function doneSummary(done: DoneEntry[], show = 3): string {
   return names.slice(0, show).join(', ') + (names.length > show ? ` +${names.length - show}` : '');
 }
 
-/** An activity's colour slot: a chosen one in meta.color, else its place in the list. */
-export function activitySlot(h: Habit, activities: Habit[]): number {
-  const chosen = h.meta?.color;
-  return typeof chosen === 'number'
-    ? chosen
-    : Math.max(
-        0,
-        activities.findIndex((a) => a.id === h.id),
-      );
+/** Default tints for the usual activities, by name. */
+const NAMED_TINTS: Record<string, TintName> = {
+  gym: 'sage',
+  french: 'lavender',
+  read: 'clay',
+  reading: 'clay',
+  run: 'slate',
+  running: 'slate',
+};
+
+const isTint = (v: unknown): v is TintName => typeof v === 'string' && (TINTS as readonly string[]).includes(v);
+
+/** An activity's tint: the one chosen (meta.tint), else its name's default, else by its place in the list. */
+export function activityTint(h: Pick<Habit, 'id' | 'name' | 'meta'>, activities: Habit[]): TintName {
+  if (isTint(h.meta?.tint)) return h.meta.tint;
+  const named = NAMED_TINTS[h.name.trim().toLowerCase()];
+  if (named) return named;
+  if (typeof h.meta?.color === 'number') return TINTS[h.meta.color % TINTS.length];
+  return TINTS[
+    Math.max(
+      0,
+      activities.findIndex((a) => a.id === h.id),
+    ) % TINTS.length
+  ];
+}
+
+/** For a new activity: the first tint nobody uses yet (else round again). */
+export function nextTint(activities: Habit[]): TintName {
+  const used = new Set(activities.map((a) => activityTint(a, activities)));
+  return TINTS.find((t) => !used.has(t)) ?? TINTS[activities.length % TINTS.length];
+}
+
+/**
+ * An activity's weekly goal, in its unit: target_max, counted in meta.goalIn ("times" or "min").
+ * Goals from before the redesign have no goalIn and were always a count of days.
+ */
+export function weeklyGoal(h: Pick<Habit, 'target_max' | 'meta'>): { value: number; in: 'times' | 'min' } | null {
+  if (!h.target_max || h.target_max <= 0) return null;
+  return { value: h.target_max, in: h.meta?.goalIn === 'min' ? 'min' : 'times' };
 }
 
 // --- Weeks ------------------------------------------------------------------------------------
@@ -224,6 +254,17 @@ export interface WeekRow {
   days: boolean[];
   count: number;
   minutes: number;
+  /** "3× · 70 min", "3×", or with a weekly goal "3/4" / "70/120 min" */
+  total: string;
+}
+
+/** The right-hand total of a Weeks row. */
+export function rowTotal(h: Habit, count: number, minutes: number): string {
+  const goal = weeklyGoal(h);
+  if (goal?.in === 'min') return `${minutes}/${goal.value} min`;
+  if (goal) return `${count}/${goal.value}`;
+  if (!count) return '';
+  return minutes ? `${count}× · ${totalLabel(minutes)}` : `${count}×`;
 }
 
 export interface WeekSummary {
@@ -242,7 +283,8 @@ export function weekSummary(habits: Habit[], idx: DoneIndex, stars: Star[], star
     if (toKey(new Date(h.created_at)) > end) continue; // didn't exist yet
     const recs = days.map((d) => idx.get(h.id)?.get(d));
     const minutes = recs.reduce((n, r) => n + (typeof r?.meta?.amount === 'number' ? r.meta.amount : 0), 0);
-    rows.push({ habit: h, days: recs.map((r) => !!r), count: recs.filter(Boolean).length, minutes });
+    const count = recs.filter(Boolean).length;
+    rows.push({ habit: h, days: recs.map((r) => !!r), count, minutes, total: rowTotal(h, count, minutes) });
   }
   const last = end < today ? end : today;
   const inWeek = stars.filter((s) => s.date >= start && s.date <= last && habits.some((h) => h.id === s.habit_id));
@@ -254,14 +296,20 @@ export function weekSummary(habits: Habit[], idx: DoneIndex, stars: Star[], star
   };
 }
 
-/** This week and last week always; older weeks (up to `max` in all) only if something was logged or starred. */
-export function weeksToShow(habits: Habit[], idx: DoneIndex, stars: Star[], today: string, max = 12): string[] {
-  const activityIds = new Set(activitiesOf(habits).map((h) => h.id));
-  const busy = new Set<string>();
-  for (const [id, byDate] of idx) if (activityIds.has(id)) for (const d of byDate.keys()) busy.add(weekStart(d));
-  for (const s of stars) busy.add(weekStart(s.date));
+/** Week starts (Mondays), newest first: `count` weeks from `today`'s week back. */
+export function weekStarts(today: string, count: number): string[] {
   const out: string[] = [];
   let w = weekStart(today);
-  for (let i = 0; i < max; i++, w = addDays(w, -7)) if (i < 2 || busy.has(w)) out.push(w);
+  for (let i = 0; i < count; i++, w = addDays(w, -7)) out.push(w);
   return out;
+}
+
+/** The week of the oldest item, log or star: Weeks scrolls back to here and stops. */
+export function firstWeek(habits: Habit[], records: DayRecord[], stars: Star[]): string | null {
+  let first: string | null = null;
+  const see = (d: string) => (first = first == null || d < first ? d : first);
+  for (const h of habits) if (h.kind === 'item' || h.kind === 'activity') see(toKey(new Date(h.created_at)));
+  for (const r of records) see(r.date);
+  for (const x of stars) see(x.date);
+  return first ? weekStart(first) : null;
 }

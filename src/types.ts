@@ -13,6 +13,10 @@ export type Repeat = 'daily' | 'days' | 'once';
 /** What an activity counts. */
 export type ActivityUnit = 'times' | 'min';
 
+/** An activity's colour (pill, dots). Colours per theme live in theme.ts. */
+export const TINTS = ['sage', 'lavender', 'clay', 'slate', 'sand', 'teal'] as const;
+export type TintName = (typeof TINTS)[number];
+
 /** Kept from before v19: cut_back marks the Tempted? items; want / avoid are history. */
 export type HabitKind = 'want' | 'avoid' | 'cut_back';
 

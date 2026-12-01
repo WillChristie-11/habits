@@ -133,7 +133,7 @@ export function Toggle({
       <Switch
         value={value}
         onValueChange={onChange}
-        trackColor={{ true: t.accent, false: t.muted }}
+        trackColor={{ true: t.accent, false: t.fill }}
         importantForAccessibility="no-hide-descendants"
         accessibilityElementsHidden
       />
@@ -172,7 +172,7 @@ export function Card({ children, style }: { children: React.ReactNode; style?: o
 
 const makeStyles = (t: Theme) =>
   StyleSheet.create({
-    seg: { flexDirection: 'row', backgroundColor: t.muted, borderRadius: 10, padding: 2 },
+    seg: { flexDirection: 'row', backgroundColor: t.fill, borderRadius: 10, padding: 2 },
     segItem: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
     segActive: {
       backgroundColor: t.surface,
@@ -188,7 +188,7 @@ const makeStyles = (t: Theme) =>
       width: 34,
       height: 34,
       borderRadius: 17,
-      backgroundColor: t.muted,
+      backgroundColor: t.fill,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -206,7 +206,7 @@ const makeStyles = (t: Theme) =>
       fontSize: 16,
       color: t.text,
     },
-    chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: t.muted },
+    chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: t.fill },
     chipActive: { backgroundColor: t.accent },
     chipText: { fontSize: 14, color: t.text },
     chipTextActive: { color: t.onAccent, fontWeight: '600' },

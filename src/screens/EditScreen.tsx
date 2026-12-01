@@ -3,11 +3,11 @@ import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleShee
 import { router, useLocalSearchParams } from 'expo-router';
 import { Text } from '../components/Text';
 import { useStore } from '../store';
-import { blankInput, toInput } from '../lib/items';
-import { Button, Chip, Input, Label, Segmented, Toggle } from '../components/ui';
+import { activitiesOf, activityTint, blankInput, nextTint, toInput, weeklyGoal } from '../lib/items';
+import { Button, Chip, Input, Label, Segmented, Stepper, Toggle } from '../components/ui';
 import { TimeField } from '../components/TimeField';
-import type { ActivityUnit, HabitInput, Repeat } from '../types';
-import { useThemedStyles, type Theme } from '../theme';
+import { TINTS, type ActivityUnit, type HabitInput, type Repeat, type TintName } from '../types';
+import { useTheme, useThemedStyles, type Theme } from '../theme';
 
 type Kind = 'item' | 'activity' | 'cut_back';
 
@@ -28,12 +28,16 @@ const REPEATS: { value: Repeat; label: string }[] = [
   { value: 'days', label: 'Some days' },
 ];
 
+/** Default weekly goal when it's first switched on, by unit. */
+const GOAL_DEFAULT = { times: 3, min: 120 } as const;
+
 /**
- * The add sheet (from ＋: Item or Activity) and the edit sheet (tap a row, tile or chip).
- * Cut-back items from Tempted? use it too.
+ * The add sheet (from the ＋ menu: New item / New activity) and the edit sheet (tap a row or a
+ * tile; hold an activity pill → Edit). Cut-back items from Tempted? use it too.
  */
 export function EditScreen() {
   const s = useThemedStyles(makeStyles);
+  const t = useTheme();
   const params = useLocalSearchParams<{ kind?: string; id?: string }>();
   const { habits, addHabit, editHabit, removeHabit, starredToday, setStar } = useStore();
   const existing = params.id ? habits.find((h) => h.id === Number(params.id)) : undefined;
@@ -46,16 +50,20 @@ export function EditScreen() {
     : params.kind === 'activity' || params.kind === 'cut_back'
       ? params.kind
       : 'item';
-  const [kind, setKind] = useState<Kind>(initialKind);
-  const [f, setF] = useState<HabitInput>(() => (existing ? toInput(existing) : blankInput(initialKind)));
+  const kind = initialKind;
+  const activities = activitiesOf(habits);
+  const [f, setF] = useState<HabitInput>(() => {
+    if (existing) return toInput(existing);
+    const blank = blankInput(initialKind);
+    return initialKind === 'activity' ? { ...blank, meta: { tint: nextTint(activities) } } : blank;
+  });
   const [starToday, setStarToday] = useState(existing ? starredToday.has(existing.id) : false);
   const set = (patch: Partial<HabitInput>) => setF((cur) => ({ ...cur, ...patch }));
   const days = f.frequency.days ?? [];
-
-  const switchKind = (k: Kind) => {
-    setKind(k);
-    setF((cur) => ({ ...blankInput(k), name: cur.name }));
-  };
+  // Activities: the tint shown (chosen, or the default it would get) and the weekly goal.
+  const tint: TintName = activityTint({ id: existing?.id ?? -1, name: f.name, meta: f.meta }, activities);
+  const unit: ActivityUnit = f.unit ?? 'times';
+  const goal = weeklyGoal(f);
 
   const title = existing
     ? kind === 'cut_back'
@@ -63,7 +71,9 @@ export function EditScreen() {
       : `Edit ${kind}`
     : kind === 'cut_back'
       ? 'New cut-back item'
-      : 'New';
+      : kind === 'item'
+        ? 'New item'
+        : 'New activity';
   const canSave = f.name.trim().length > 0 && !(f.repeat === 'days' && days.length === 0);
 
   const save = async () => {
@@ -119,17 +129,6 @@ export function EditScreen() {
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-        {!existing && kind !== 'cut_back' && (
-          <Segmented<'item' | 'activity'>
-            value={kind}
-            onChange={switchKind}
-            options={[
-              { value: 'item', label: 'Item' },
-              { value: 'activity', label: 'Activity' },
-            ]}
-          />
-        )}
-
         <Label>{kind === 'item' ? 'What' : 'Name'}</Label>
         <Input
           value={f.name}
@@ -186,15 +185,67 @@ export function EditScreen() {
 
         {kind === 'activity' && (
           <>
+            <Label>Tint</Label>
+            <View style={s.tints}>
+              {TINTS.map((name) => {
+                const c = t.activity[name];
+                const on = tint === name;
+                return (
+                  <Pressable
+                    key={name}
+                    onPress={() => set({ meta: { ...(f.meta ?? {}), tint: name } })}
+                    style={[s.swatch, { backgroundColor: c.bg, borderColor: on ? c.ink : 'transparent' }]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={name}
+                  >
+                    <View style={[s.swatchDot, { backgroundColor: c.dot }]} />
+                  </Pressable>
+                );
+              })}
+            </View>
+
             <Label>Count in</Label>
             <Segmented<ActivityUnit>
               value={f.unit ?? 'times'}
-              onChange={(unit) => set({ unit })}
+              onChange={(unit) =>
+                // A goal is in the unit, so switching unit starts the goal over.
+                set({
+                  unit,
+                  target_max: goal ? GOAL_DEFAULT[unit] : f.target_max,
+                  meta: { ...(f.meta ?? {}), goalIn: unit },
+                })
+              }
               options={[
                 { value: 'times', label: 'Times' },
                 { value: 'min', label: 'Minutes' },
               ]}
             />
+
+            <View style={{ marginTop: 22, gap: 8 }}>
+              <Toggle
+                label="Weekly goal"
+                value={!!goal}
+                onChange={(on) =>
+                  set({
+                    target_max: on ? GOAL_DEFAULT[unit] : null,
+                    meta: { ...(f.meta ?? {}), goalIn: unit },
+                  })
+                }
+              />
+              {goal && (
+                <View style={s.goalRow}>
+                  <Stepper
+                    value={goal.value}
+                    min={unit === 'min' ? 15 : 1}
+                    max={unit === 'min' ? 1200 : 14}
+                    step={unit === 'min' ? 15 : 1}
+                    suffix={goal.in === 'min' ? 'min a week' : goal.value === 1 ? 'time a week' : 'times a week'}
+                    onChange={(target_max) => set({ target_max })}
+                  />
+                </View>
+              )}
+            </View>
           </>
         )}
 
@@ -202,19 +253,6 @@ export function EditScreen() {
           <View style={{ marginTop: 22 }}>
             <Toggle label="Lock with Face ID" value={f.locked} onChange={(locked) => set({ locked })} />
           </View>
-        )}
-
-        {!existing && kind !== 'cut_back' && (
-          <Pressable
-            onPress={() => {
-              router.back();
-              router.push('/tempted');
-            }}
-            style={s.tempted}
-            accessibilityRole="button"
-          >
-            <Text style={s.temptedText}>Tempted? ›</Text>
-          </Pressable>
         )}
 
         {existing && (
@@ -245,6 +283,15 @@ const makeStyles = (t: Theme) =>
     days: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
     toggles: { gap: 8, marginTop: 22 },
     timeRow: { backgroundColor: t.card, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
-    tempted: { alignSelf: 'center', marginTop: 36, padding: 8 },
-    temptedText: { fontSize: 15, color: t.muted, fontWeight: '500' },
+    tints: { flexDirection: 'row', gap: 10 },
+    swatch: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      borderWidth: 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    swatchDot: { width: 14, height: 14, borderRadius: 7 },
+    goalRow: { backgroundColor: t.card, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
   });

@@ -216,6 +216,8 @@ export async function setRecord(
   date: string,
   status: RecordStatus,
   meta: Meta | null = null,
+  /** When it happened (ISO); defaults to now. */
+  at: string = new Date().toISOString(),
 ): Promise<void> {
   const db = await getDb();
   await db.runAsync(
@@ -225,7 +227,7 @@ export async function setRecord(
     habitId,
     date,
     status,
-    new Date().toISOString(),
+    at,
     meta ? JSON.stringify(meta) : null,
   );
 }

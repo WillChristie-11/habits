@@ -1,22 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Reanimated, { FadeIn, FadeOutDown, LinearTransition } from 'react-native-reanimated';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import * as Haptics from 'expo-haptics';
+import { ActivityDock } from '../components/ActivityDock';
+import { Sheet } from '../components/Sheet';
 import { useStore } from '../store';
-import {
-  activitiesOf,
-  activitySlot,
-  daysLabel,
-  doneSummary,
-  REPEAT_LABEL_SHORT,
-  timeState,
-  todayLayout,
-  type DoneEntry,
-} from '../lib/items';
+import { daysLabel, doneSummary, REPEAT_LABEL_SHORT, timeState, todayLayout, type DoneEntry } from '../lib/items';
 import { formatTime, fromKey } from '../lib/dates';
 import { Text, TextInput } from '../components/Text';
 import { CheckCircle } from '../components/CheckCircle';
@@ -25,7 +17,8 @@ import { ReorderList } from '../components/ReorderList';
 import type { Habit } from '../types';
 import { useTheme, useThemedStyles, type Theme, type Tint } from '../theme';
 
-const openEdit = (id?: number) => router.push({ pathname: '/edit', params: id != null ? { id: String(id) } : {} });
+const openEdit = (id?: number, kind?: 'item' | 'activity') =>
+  router.push({ pathname: '/edit', params: id != null ? { id: String(id) } : kind ? { kind } : {} });
 
 /** How long the "Left off at…" prompt stays if you don't touch it. */
 const LEFT_OFF_MS = 8000;
@@ -42,6 +35,7 @@ export function TodayScreen() {
   const [scrollEnabled, setScrollEnabled] = useState(true);
   const [leftOffFor, setLeftOffFor] = useState<Habit | null>(null);
   const closeLeftOff = useCallback(() => setLeftOffFor(null), []);
+  const [addMenu, setAddMenu] = useState(false);
   const { width } = useWindowDimensions();
 
   const nowMin = now.getHours() * 60 + now.getMinutes();
@@ -147,7 +141,20 @@ export function TodayScreen() {
         <View style={{ height: insets.bottom + 140 }} />
       </ScrollView>
 
-      <BottomBar bottom={insets.bottom} />
+      <ActivityDock bottom={insets.bottom} onAdd={() => setAddMenu(true)} />
+      <Sheet
+        visible={addMenu}
+        onClose={() => setAddMenu(false)}
+        options={[
+          { label: 'New item', note: 'Once, daily, or on some days', onPress: () => openEdit(undefined, 'item') },
+          {
+            label: 'New activity',
+            note: 'Something you log when you do it',
+            onPress: () => openEdit(undefined, 'activity'),
+          },
+          { label: 'Tempted?', note: 'Things you want to do less of', onPress: () => router.push('/tempted') },
+        ]}
+      />
       {leftOffFor && <LeftOffPrompt key={leftOffFor.id} item={leftOffFor} onClose={closeLeftOff} />}
     </View>
   );
@@ -278,106 +285,6 @@ function DoneRow({ entries, divider }: { entries: DoneEntry[]; divider: boolean 
   );
 }
 
-/** Activity chips and the ＋; swipe up here for Weeks. */
-function BottomBar({ bottom }: { bottom: number }) {
-  const s = useThemedStyles(makeStyles);
-  const t = useTheme();
-  const { habits, done, today, logActivity, unlogActivity } = useStore();
-  const activities = activitiesOf(habits);
-  const pull = useRef(0);
-  const swipeUp = usePanGesture({
-    runOnJS: true,
-    activeOffsetY: -12,
-    failOffsetX: [-20, 20],
-    onUpdate: (e) => {
-      pull.current = e.translationY;
-    },
-    onFinalize: () => {
-      if (pull.current < -40) router.push('/weeks');
-      pull.current = 0;
-    },
-  });
-
-  const log = (h: Habit) => {
-    if (done.get(h.id)?.has(today)) {
-      Alert.alert(`${h.name} is logged today`, undefined, [
-        { text: 'Keep', style: 'cancel' },
-        { text: 'Undo', style: 'destructive', onPress: () => unlogActivity(h) },
-      ]);
-      return;
-    }
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    if (h.unit === 'min' && Platform.OS === 'ios') {
-      Alert.prompt(
-        h.name,
-        'How many minutes? (optional)',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Log',
-            onPress: (v?: string) => {
-              const n = Math.round(Number(v));
-              logActivity(h, v && n > 0 ? n : null);
-            },
-          },
-        ],
-        'plain-text',
-        '',
-        'number-pad',
-      );
-    } else logActivity(h);
-  };
-
-  return (
-    <GestureDetector gesture={swipeUp}>
-      <View style={[s.bottom, { paddingBottom: bottom + 6 }]}>
-        <View style={s.bar}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={s.chips}
-            style={{ flex: 1 }}
-          >
-            {activities.map((h) => {
-              const c = t.activity[activitySlot(h, activities) % t.activity.length];
-              const logged = done.get(h.id)?.has(today);
-              return (
-                <Pressable
-                  key={h.id}
-                  onPress={() => log(h)}
-                  onLongPress={() => openEdit(h.id)}
-                  style={({ pressed }) => [s.chip, { backgroundColor: c.bg }, pressed && { opacity: 0.7 }]}
-                  accessibilityRole="button"
-                  accessibilityLabel={logged ? `${h.name}, logged today` : `Log ${h.name}`}
-                >
-                  <Text style={[s.chipText, { color: c.ink }]}>
-                    {logged ? '✓ ' : ''}
-                    {h.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-          <Pressable
-            onPress={() => {
-              Haptics.selectionAsync().catch(() => {});
-              openEdit();
-            }}
-            style={({ pressed }) => [s.fab, pressed && { transform: [{ scale: 0.94 }] }]}
-            accessibilityRole="button"
-            accessibilityLabel="Add an item or activity"
-          >
-            <Text style={s.fabPlus}>＋</Text>
-          </Pressable>
-        </View>
-        <Pressable onPress={() => router.push('/weeks')} accessibilityRole="button">
-          <Text style={s.weeksHint}>Swipe up for weeks</Text>
-        </Pressable>
-      </View>
-    </GestureDetector>
-  );
-}
-
 /** After checking off a tough item: one optional line, gone on its own unless you start typing. */
 function LeftOffPrompt({ item, onClose }: { item: Habit; onClose(): void }) {
   const s = useThemedStyles(makeStyles);
@@ -463,25 +370,6 @@ const makeStyles = (t: Theme) =>
     empty: { alignItems: 'center', marginTop: 80, gap: 6 },
     emptyTitle: { fontSize: 20, fontWeight: '600', color: t.text },
     emptyText: { fontSize: 15, color: t.muted },
-    bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: t.bg, paddingTop: 10 },
-    bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 10 },
-    chips: { gap: 8, alignItems: 'center', paddingRight: 4 },
-    chip: { paddingHorizontal: 18, height: 44, borderRadius: 22, justifyContent: 'center' },
-    chipText: { fontSize: 16, fontWeight: '600' },
-    fab: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
-      backgroundColor: t.clay,
-      alignItems: 'center',
-      justifyContent: 'center',
-      shadowColor: t.shadow,
-      shadowOpacity: 0.18,
-      shadowRadius: 10,
-      shadowOffset: { width: 0, height: 4 },
-    },
-    fabPlus: { color: '#FFFFFF', fontSize: 28, fontWeight: '500', marginTop: -2 },
-    weeksHint: { fontSize: 13, color: t.muted, textAlign: 'center', marginTop: 10 },
     prompt: {
       position: 'absolute',
       left: 16,

@@ -14,7 +14,11 @@ import {
   toInput,
   totalLabel,
   weekSummary,
-  weeksToShow,
+  activityTint,
+  firstWeek,
+  nextTint,
+  rowTotal,
+  weekStarts,
 } from './items';
 
 let nextId = 1;
@@ -150,8 +154,33 @@ test('weeks: dots and totals per activity, starred done, which weeks show', () =
   assert.deepEqual(w.rows[0].days, [false, true, false, true, false, false, false]);
   assert.equal(w.rows[0].minutes, 70);
   assert.deepEqual(w.starred, { done: 1, total: 2 });
-  // This week and last always; Nov 16 has nothing, Nov 2 had nothing either.
-  assert.deepEqual(weeksToShow([french, later, star], idx, stars, TUE, 6), ['2026-11-30', '2026-11-23']);
+  assert.equal(w.rows[0].total, '2× · 1 h 10');
+  assert.deepEqual(weekStarts(TUE, 3), ['2026-11-30', '2026-11-23', '2026-11-16']);
+  assert.equal(firstWeek([french, later, star], recs, stars), '2026-10-26'); // created Nov 1, a Sunday
+});
+
+test('tints: chosen, then by name, then the first free one; goals in times or minutes', () => {
+  const act = (name: string, extra: Partial<Habit> = {}) => ({
+    ...item({ name, ...extra }),
+    kind: 'activity' as const,
+  });
+  const gym = act('Gym');
+  const run = act('run');
+  const swim = act('Swim', { meta: { tint: 'teal' } });
+  const yoga = act('Yoga');
+  const list = [gym, run, swim, yoga];
+  assert.equal(activityTint(gym, list), 'sage');
+  assert.equal(activityTint(run, list), 'slate');
+  assert.equal(activityTint(swim, list), 'teal');
+  assert.equal(nextTint([gym, run, swim]), 'lavender');
+  const goalTimes = act('Gym', { target_max: 4 });
+  const goalMin = act('French', { target_max: 120, meta: { goalIn: 'min' } });
+  const oldGoal = act('Guitar', { unit: 'min', target_max: 3 }); // from before: a count
+  assert.equal(rowTotal(goalTimes, 3, 0), '3/4');
+  assert.equal(rowTotal(goalMin, 3, 70), '70/120 min');
+  assert.equal(rowTotal(oldGoal, 2, 50), '2/3');
+  assert.equal(rowTotal(act('Run'), 2, 0), '2×');
+  assert.equal(rowTotal(act('Run'), 0, 0), '');
 });
 
 test('editing carries every kept column through unchanged', () => {

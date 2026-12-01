@@ -42,9 +42,14 @@ interface Store {
   removeHabit(id: number): Promise<void>;
   /** Check an item off today, or take the check back. */
   toggleDone(h: Habit): Promise<void>;
-  /** Log an activity for today (minutes: how long, for minute activities), or take the log back. */
-  logActivity(h: Habit, minutes?: number | null): Promise<void>;
-  unlogActivity(h: Habit): Promise<void>;
+  /**
+   * Log an activity (one log per day). Defaults: today, now. Returns false if that day already
+   * has a log.
+   */
+  logActivity(h: Habit, opts?: { date?: string; at?: Date; minutes?: number | null }): Promise<boolean>;
+  /** Set or clear how long a minute activity's log was. */
+  setActivityMinutes(h: Habit, date: string, minutes: number | null): Promise<void>;
+  unlogActivity(h: Habit, date?: string): Promise<void>;
   /** Cut-back logs, oldest first. */
   occurrences: Occurrence[];
   logOccurrence(h: Habit): Promise<number>;
@@ -169,13 +174,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         else await db.setRecord(h.id, today, 'done');
         await reload();
       },
-      async logActivity(h, minutes = null) {
+      async logActivity(h, { date = today, at = new Date(), minutes = null } = {}) {
+        if (done.get(h.id)?.has(date)) return false;
         const amount = h.unit === 'min' ? minutes : null;
-        await db.setRecord(h.id, today, 'done', { type: h.name.toLowerCase(), amount, unit: h.unit });
+        await db.setRecord(h.id, date, 'done', { type: h.name.toLowerCase(), amount, unit: h.unit }, at.toISOString());
+        await reload();
+        return true;
+      },
+      async setActivityMinutes(h, date, minutes) {
+        const r = done.get(h.id)?.get(date);
+        if (!r) return;
+        await db.setRecordMeta(h.id, date, { ...(r.meta ?? {}), amount: minutes });
         await reload();
       },
-      async unlogActivity(h) {
-        await db.clearRecord(h.id, today);
+      async unlogActivity(h, date = today) {
+        await db.clearRecord(h.id, date);
         await reload();
       },
       async logOccurrence(h) {
