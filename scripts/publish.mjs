@@ -1,4 +1,5 @@
-// npm run publish — sends the current code to EAS Update on the "main" branch, which Expo Go
+// npm run publish [branch] — sends the current code to EAS Update on the "main" branch (or the
+// branch given, e.g. `npm run publish -- dev` to try a change before it reaches main), which Expo Go
 // on the iPhone loads without this computer. Every change needs a publish to reach the phone.
 //
 // eas-cli rewrites app.json while publishing (it adds a runtimeVersion and plugin permissions).
@@ -9,6 +10,9 @@ import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const FILE = 'app.json';
+// Only letters, digits, dot, dash and underscore: the name goes on a command line.
+const branch = process.argv[2] ?? 'main';
+if (!/^[\w.-]+$/.test(branch)) throw new Error(`Not a branch name: ${branch}`);
 const run = (cmd) => execSync(cmd, { stdio: 'inherit' });
 const original = readFileSync(FILE, 'utf8');
 const appJson = JSON.parse(original);
@@ -43,7 +47,7 @@ try {
     message = execSync('git log -1 --pretty=%s', { encoding: 'utf8' }).trim() || message;
   } catch {}
   run(
-    `npx eas-cli@latest update --branch main --environment production --message ${JSON.stringify(message)} --platform ios`,
+    `npx eas-cli@latest update --branch ${branch} --environment ${branch === 'main' ? 'production' : 'development'} --message ${JSON.stringify(message)} --platform ios`,
   );
 } finally {
   writeFileSync(FILE, restore);
