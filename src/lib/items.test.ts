@@ -18,6 +18,7 @@ import {
   firstWeek,
   nextTint,
   rowTotal,
+  scheduleLabel,
   weekStarts,
 } from './items';
 
@@ -185,4 +186,17 @@ test('editing carries every kept column through unchanged', () => {
   assert.equal(input.target_max, 3);
   assert.equal(input.scheduled_time, '07:00');
   assert.equal('id' in input, false);
+});
+
+test('schedule label: every day, runs of days, single days, once, with the time', () => {
+  const at = (extra: Partial<Habit>) => scheduleLabel(item(extra));
+  const days = (d: number[], time: string | null = null) =>
+    at({ repeat: 'days', frequency: { type: 'specific_days', days: d }, scheduled_time: time });
+  assert.match(at({ scheduled_time: '15:00' }), /^Every day · 3:00\sPM$/);
+  assert.equal(days([1, 2, 3, 4, 5]), 'Mon–Fri');
+  assert.equal(days([1, 3, 5]), 'Mon · Wed · Fri');
+  assert.equal(days([6, 0]), 'Sat · Sun');
+  assert.equal(days([1, 2, 4, 5, 6, 0]), 'Mon · Tue · Thu–Sun');
+  assert.equal(days([0, 1, 2, 3, 4, 5, 6]), 'Every day');
+  assert.match(at({ repeat: 'once', scheduled_time: '09:30' }), /^Once · 9:30\sAM$/);
 });

@@ -365,7 +365,7 @@ export function shortcutLines(habits: Habit[]): string[] {
 
 export const SHORTCUT_HOW_TO = [
   'Open Shortcuts → Automation → + → App.',
-  'Choose Instagram and TikTok (or any app), tick “Is Opened”, and “Run Immediately”.',
+  'Choose the apps you tend to open without thinking, tick “Is Opened”, and “Run Immediately”.',
   'Add “Get Random Item from List” and paste the lines into the list.',
   'Add “Show Notification” with the random item.',
 ];

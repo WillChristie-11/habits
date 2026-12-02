@@ -3,9 +3,6 @@ import { TINTS, type DayRecord, type Habit, type HabitInput, type Repeat, type T
 
 import { addDays, formatTime, toKey, weekday, weekStart } from './dates';
 
-/** The short repeat word on a tile ("Daily"); some-days items show their days instead. */
-export const REPEAT_LABEL_SHORT: Record<Repeat, string | null> = { daily: 'Daily', days: null, once: null };
-
 export const isItem = (h: Habit) => h.kind === 'item';
 export const isActivity = (h: Habit) => h.kind === 'activity';
 
@@ -74,6 +71,33 @@ export function daysLabel(h: Habit): string | null {
     .filter((d) => days.includes(d))
     .map((d) => WEEKDAY_NAMES[d])
     .join(' · ');
+}
+
+/**
+ * The full schedule, for the edit sheet: "Every day · 3:00 PM", "Mon–Fri", "Mon · Wed · Fri",
+ * "Once · 9:30 AM". Runs of three or more days in a row (Monday first) collapse to "Mon–Fri".
+ */
+export function scheduleLabel(h: Pick<Habit, 'repeat' | 'frequency' | 'scheduled_time'>): string {
+  let when = 'Every day';
+  if (h.repeat === 'once') when = 'Once';
+  else if (h.repeat === 'days') {
+    const order = [1, 2, 3, 4, 5, 6, 0];
+    const picked = order.filter((d) => (h.frequency.days ?? []).includes(d));
+    if (!picked.length) when = 'Some days';
+    else if (picked.length < 7) {
+      const parts: string[] = [];
+      for (let i = 0; i < picked.length; ) {
+        let j = i;
+        while (j + 1 < picked.length && order.indexOf(picked[j + 1]) === order.indexOf(picked[j]) + 1) j++;
+        const run = j - i + 1;
+        if (run >= 3) parts.push(`${WEEKDAY_NAMES[picked[i]]}–${WEEKDAY_NAMES[picked[j]]}`);
+        else for (let k = i; k <= j; k++) parts.push(WEEKDAY_NAMES[picked[k]]);
+        i = j + 1;
+      }
+      when = parts.join(' · ');
+    }
+  }
+  return h.scheduled_time ? `${when} · ${formatTime(h.scheduled_time)}` : when;
 }
 
 /** A blank row of the given kind, with every kept column at its default. */

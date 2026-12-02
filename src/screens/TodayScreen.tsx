@@ -8,7 +8,7 @@ import * as Haptics from 'expo-haptics';
 import { ActivityDock } from '../components/ActivityDock';
 import { Sheet } from '../components/Sheet';
 import { useStore } from '../store';
-import { daysLabel, doneSummary, REPEAT_LABEL_SHORT, timeState, todayLayout, type DoneEntry } from '../lib/items';
+import { doneSummary, timeState, todayLayout, type DoneEntry } from '../lib/items';
 import { formatTime, fromKey } from '../lib/dates';
 import { Text, TextInput } from '../components/Text';
 import { CheckCircle } from '../components/CheckCircle';
@@ -71,7 +71,8 @@ export function TodayScreen() {
       600,
     );
   };
-  const tileWidth = (width - 32 - 12) / 2;
+  // One starred item: full width. Two or more: rows of two.
+  const tileWidth = layout.starred.length === 1 ? width - 32 : (width - 32 - 12) / 2;
 
   return (
     <View style={[s.screen, { paddingTop: insets.top }]}>
@@ -188,15 +189,12 @@ export function TodayScreen() {
   );
 }
 
+/**
+ * A starred item: check, name (with ↻ if it repeats), today's time, why and, for tough items,
+ * where you left off. Never weekdays: the full schedule is in the edit sheet.
+ */
 function Tile({ item, tint, onCheck, onUnstar }: { item: Habit; tint: Tint; onCheck(): void; onUnstar(): void }) {
   const s = useThemedStyles(makeStyles);
-  const label = [
-    item.tough ? 'Tough' : null,
-    item.repeat ? (REPEAT_LABEL_SHORT[item.repeat] ?? daysLabel(item)) : null,
-    item.scheduled_time ? formatTime(item.scheduled_time) : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
   return (
     <Pressable
       onPress={() => openEdit(item.id)}
@@ -217,15 +215,24 @@ function Tile({ item, tint, onCheck, onUnstar }: { item: Habit; tint: Tint; onCh
           <StarButton on onPress={onUnstar} label={item.name} />
         </View>
       </View>
-      {!!label && (
-        <Text style={[s.tileLabel, { color: tint.strong }]} numberOfLines={1}>
-          {label}
+      <View style={s.tileNameRow}>
+        <Text style={[s.tileName, { color: tint.ink }]} numberOfLines={2}>
+          {item.name}
+        </Text>
+        {item.repeat !== 'once' && <Text style={[s.tileRepeat, { color: tint.strong }]}>↻</Text>}
+      </View>
+      {!!item.scheduled_time && (
+        <Text style={[s.tileTime, { color: tint.strong }]}>{formatTime(item.scheduled_time)}</Text>
+      )}
+      {!!item.why && (
+        <Text style={[s.tileWhy, { color: tint.strong }]} numberOfLines={2}>
+          {item.why}
         </Text>
       )}
-      <Text style={[s.tileName, { color: tint.ink }]}>{item.name}</Text>
-      {!!item.why && <Text style={[s.tileWhy, { color: tint.strong }]}>{item.why}</Text>}
       {item.tough && !!item.left_off && (
-        <Text style={[s.tileLeftOff, { color: tint.strong }]}>Left off: {item.left_off}</Text>
+        <Text style={[s.tileLeftOff, { color: tint.strong }]} numberOfLines={2}>
+          Left off: {item.left_off}
+        </Text>
       )}
     </Pressable>
   );
@@ -387,10 +394,12 @@ const makeStyles = (t: Theme) =>
     tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
     tile: { borderRadius: 22, padding: 16, minHeight: 150, gap: 4 },
     tileTop: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-    tileLabel: { fontSize: 12, fontWeight: '600' },
+    tileNameRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+    tileRepeat: { fontSize: 14, fontWeight: '400', marginTop: 4 },
+    tileTime: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
     // The star sits in the corner; its 44 pt target reaches into the tile's padding.
     tileStar: { marginRight: -12, marginVertical: -8 },
-    tileName: { fontSize: 18, fontWeight: '600' },
+    tileName: { fontSize: 18, fontWeight: '600', flexShrink: 1 },
     tileWhy: { fontSize: 13.5, lineHeight: 18, opacity: 0.9 },
     tileLeftOff: { fontSize: 13, marginTop: 8 },
     allDone: { fontSize: 17, color: t.muted, textAlign: 'center', marginTop: 28, marginBottom: 12 },

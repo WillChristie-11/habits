@@ -3,7 +3,7 @@ import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleShee
 import { router, useLocalSearchParams } from 'expo-router';
 import { Text } from '../components/Text';
 import { useStore } from '../store';
-import { activitiesOf, activityTint, blankInput, nextTint, toInput, weeklyGoal } from '../lib/items';
+import { activitiesOf, activityTint, blankInput, nextTint, scheduleLabel, toInput, weeklyGoal } from '../lib/items';
 import { Button, Chip, Input, Label, Segmented, Stepper, Toggle } from '../components/ui';
 import { TimeField } from '../components/TimeField';
 import { TINTS, type ActivityUnit, type HabitInput, type Repeat, type TintName } from '../types';
@@ -133,15 +133,28 @@ export function EditScreen() {
         <Input
           value={f.name}
           onChangeText={(name) => set({ name })}
-          placeholder={kind === 'activity' ? 'e.g. Run' : kind === 'cut_back' ? 'e.g. Snacking' : 'e.g. Laundry'}
+          placeholder={
+            kind === 'activity'
+              ? 'Name this activity'
+              : kind === 'cut_back'
+                ? 'What do you want to do less of?'
+                : 'What do you want to do?'
+          }
           autoFocus={!existing}
           returnKeyType="done"
         />
 
         {kind === 'item' && (
           <>
+            {/* The full schedule (tiles only show ↻ and today's time). */}
+            <Text style={s.schedule}>{scheduleLabel(f)}</Text>
+
             <Label>Why</Label>
-            <Input value={f.why ?? ''} onChangeText={(why) => set({ why })} placeholder="Optional, in your words" />
+            <Input
+              value={f.why ?? ''}
+              onChangeText={(why) => set({ why })}
+              placeholder="Why does this matter to you?"
+            />
 
             <View style={{ marginTop: 22 }}>
               <Segmented<Repeat> value={f.repeat ?? 'daily'} onChange={setRepeat} options={REPEATS} />
@@ -288,6 +301,7 @@ const makeStyles = (t: Theme) =>
     barSave: { fontWeight: '700' },
     content: { padding: 16, paddingBottom: 80 },
     days: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+    schedule: { fontSize: 14, color: t.muted, marginTop: 8, marginLeft: 2, fontVariant: ['tabular-nums'] },
     toggles: { gap: 8, marginTop: 22 },
     timeRow: { backgroundColor: t.card, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
     tints: { flexDirection: 'row', gap: 10 },
